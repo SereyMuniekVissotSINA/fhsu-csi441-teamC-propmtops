@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { signOut } from "@/auth";
+import { generateApiKey } from "@/lib/api-keys";
 import { AuthzError, requireMember, requireSession } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import {
+  createApiKeySchema,
   createPromptSchema,
   createWorkspaceSchema,
   updatePromptSchema,
@@ -309,6 +311,56 @@ export async function deleteSnapshotAction(
 
   revalidatePath("/dashboard/runs");
   return {};
+}
+
+/** The plaintext `key` rides back in the action state; see below. */
+export type ApiKeyState = FormState & { key?: string; prefix?: string };
+
+/**
+ * Mint a workspace API key for the `pops` CLI and the MCP server.
+ *
+ * OWNER is the bar, matching `POST /api/workspaces/[id]/keys` — a key carries
+ * its creator's authority, so an editor cannot mint one even by posting the
+ * form directly.
+ *
+ * The plaintext is returned in the state because `generateApiKey` keeps only a
+ * sha256: this is the single moment it can be shown. For the same reason there
+ * is deliberately no `revalidatePath` here — a re-render would clear the state
+ * and take the key off the screen before it had been copied. Nothing on the
+ * dashboard displays key data, so there is nothing to revalidate.
+ */
+export async function createApiKeyAction(
+  _previous: ApiKeyState,
+  formData: FormData,
+): Promise<ApiKeyState> {
+  const workspaceId = String(formData.get("workspaceId") ?? "");
+
+  const parsed = createApiKeySchema.safeParse({ name: formData.get("name") });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Give the key a name." };
+  }
+
+  try {
+    const { session } = await requireMember(workspaceId, "OWNER");
+    const { key, hashedKey, prefix } = generateApiKey();
+
+    await prisma.apiKey.create({
+      // The creator is recorded so requests made with this key have an author
+      // to attribute writes to (see `requireAuthorId` in src/lib/api-auth.ts).
+      data: {
+        workspaceId,
+        name: parsed.data.name,
+        hashedKey,
+        prefix,
+        createdById: session.user.id,
+      },
+      select: { id: true },
+    });
+
+    return { success: true, key, prefix };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
 }
 
 async function uniqueSlug(name: string): Promise<string> {

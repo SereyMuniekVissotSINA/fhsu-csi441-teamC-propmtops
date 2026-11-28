@@ -5,6 +5,7 @@ import { canEdit, requireSessionPage } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { action, panel } from "@/lib/ui";
 
+import { GenerateApiKey } from "./generate-api-key";
 import { NewPromptForm, NewWorkspaceForm } from "./new-forms";
 
 export const metadata: Metadata = {
@@ -162,6 +163,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             </h2>
             <NewWorkspaceForm />
           </div>
+
+          {/* Keys are gated on OWNER rather than `canEdit` — an editor can
+              write prompts but cannot hand out workspace credentials. */}
+          {role === "OWNER" ? (
+            <div className={panel}>
+              <h2 className="mb-4 text-sm font-medium tracking-wide text-zinc-400 uppercase">
+                API key
+              </h2>
+              <GenerateApiKey workspaceId={active.id} />
+            </div>
+          ) : null}
         </aside>
       </div>
     </main>
