@@ -5,7 +5,9 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { field } from "@/lib/ui";
 
-// The landing page's "connect your editor" guide.
+// "How to Connect with Prompt Ops": the editor (MCP) setup guide. It lives on
+// /dashboard/connect, so only signed-in users with an account see it — the
+// steps need a workspace and an API key, which only an account can have.
 //
 // A client component because of the clipboard and the live-templated config:
 // the project path and the API key are typed in here and substituted into the
@@ -207,7 +209,9 @@ export function SetupGuide() {
       heading: "Create a workspace API key",
       body: (
         <>
-          The key is shown once and only its hash is stored. <Code>--save</Code> writes it to{" "}
+          Use <strong className="text-zinc-200">Generate API key</strong> on your dashboard, or
+          the commands here. The key is shown once and only its hash is stored.{" "}
+          <Code>--save</Code> writes it to{" "}
           <Code>{chosen.configPath}</Code>, which is where the server looks when no
           environment variable is set. It does not belong in <Code>.env</Code>.
         </>
@@ -239,14 +243,11 @@ export function SetupGuide() {
   ];
 
   return (
-    <section
-      id="connect"
-      className="scroll-mt-8 border-t border-zinc-800/70 py-[3.8rem]"
-    >
+    <section id="connect" className="font-system scroll-mt-8 py-10">
       <div className="mx-auto max-w-[1200px] px-6">
-        <h2 className="max-w-[850px] text-[clamp(1.75rem,3vw,2.2rem)] leading-[1.14] font-[650] tracking-[-0.035em] text-white">
-          Connect your editor.
-        </h2>
+        <h1 className="max-w-[850px] text-[clamp(1.75rem,3vw,2.2rem)] leading-[1.14] font-[650] tracking-[-0.035em] text-white">
+          How to Connect with Prompt Ops
+        </h1>
         <p className="mt-5 max-w-[710px] text-[1.075rem] leading-[1.7] text-zinc-400">
           PromptOps ships an MCP server, so an editor agent can list prompts, read one, save a
           new one and append versions without leaving the editor. Fill in your project path and

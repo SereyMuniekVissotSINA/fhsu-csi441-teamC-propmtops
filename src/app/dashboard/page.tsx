@@ -4,6 +4,8 @@ import { FileText, Layers } from "lucide-react";
 
 import { canEdit, requireSessionPage } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { workspaceKind } from "@/lib/team-activity";
+import { cn } from "@/lib/utils";
 import {
   container,
   emptyIcon,
@@ -45,7 +47,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     orderBy: { createdAt: "asc" },
     include: {
       members: { where: { userId: session.user.id }, select: { role: true } },
-      _count: { select: { prompts: true } },
+      _count: { select: { prompts: true, members: true } },
     },
   });
 
@@ -98,6 +100,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               className={workspace.id === active.id ? tabItemActive : tabItem}
             >
               {workspace.name}
+              <span className="text-xs text-zinc-500">
+                {workspaceKind(workspace.slug, workspace._count.members)}
+              </span>
             </Link>
           ))}
         </nav>
@@ -115,6 +120,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           {active._count.prompts} prompt{active._count.prompts === 1 ? "" : "s"}
         </span>
         <span className={pill}>you are {role.toLowerCase()}</span>
+        <span className={pill}>{workspaceKind(active.slug, active._count.members)}</span>
+        <Link className={cn(pill, "text-emerald-400 hover:border-emerald-800 hover:text-emerald-300")} href={`/dashboard/team?workspace=${active.slug}`}>
+          Team &amp; activity
+        </Link>
+        <Link className={cn(pill, "text-emerald-400 hover:border-emerald-800 hover:text-emerald-300")} href={`/dashboard/analytics?workspace=${active.slug}`}>
+          Token analytics
+        </Link>
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
@@ -196,9 +208,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
           <div className={surface}>
             <div className={paneHeader}>
-              <h2 className={sectionLabel}>New workspace</h2>
+              <h2 className={sectionLabel}>New team workspace</h2>
             </div>
             <div className="p-4">
+              <p className="mb-3 text-xs text-zinc-500">
+                Works like your personal workspace. A team key is created with it.
+              </p>
               <NewWorkspaceForm />
             </div>
           </div>

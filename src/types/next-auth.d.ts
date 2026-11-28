@@ -23,5 +23,7 @@ declare module "@auth/core/jwt" {
   interface JWT {
     id: string;
     role: Role;
+    /** Epoch milliseconds of sign-in; drives the absolute session limit. */
+    loginAt?: number;
   }
 }

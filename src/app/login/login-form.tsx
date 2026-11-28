@@ -7,6 +7,12 @@ import { field, primary } from "@/lib/ui";
 
 import { loginAction, type LoginState } from "./actions";
 
+function registerHref(next: string, email?: string) {
+  const params = new URLSearchParams({ next });
+  if (email) params.set("email", email);
+  return `/register?${params}`;
+}
+
 export function LoginForm({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(
     loginAction,
@@ -29,6 +35,9 @@ export function LoginForm({ next }: { next: string }) {
           autoComplete="email"
           required
           placeholder="you@example.com"
+          // React resets a form after its action runs; this keeps the address
+          // the user typed instead of clearing it on a failed attempt.
+          defaultValue={state.email ?? ""}
         />
       </div>
 
@@ -48,9 +57,17 @@ export function LoginForm({ next }: { next: string }) {
       </div>
 
       {state.error ? (
-        <p role="alert" className="text-sm text-red-400">
-          {state.error}
-        </p>
+        <div role="alert" className="space-y-3 rounded-lg border border-red-900/70 bg-red-950/20 p-3">
+          <p className="text-sm text-red-300">{state.error}</p>
+          {state.needsRegister ? (
+            <Link
+              className={`${primary} block w-full text-center`}
+              href={registerHref(next, state.email)}
+            >
+              Register with this email
+            </Link>
+          ) : null}
+        </div>
       ) : null}
 
       <button className={`${primary} w-full`} type="submit" disabled={pending}>
@@ -59,8 +76,8 @@ export function LoginForm({ next }: { next: string }) {
 
       <p className="text-center text-sm text-zinc-400">
         No account?{" "}
-        <Link className="text-emerald-400 hover:underline" href={`/register?next=${encodeURIComponent(next)}`}>
-          Create one
+        <Link className="text-emerald-400 hover:underline" href={registerHref(next)}>
+          Register first
         </Link>
       </p>
     </form>

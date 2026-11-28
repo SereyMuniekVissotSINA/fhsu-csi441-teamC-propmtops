@@ -65,7 +65,18 @@ export function GenerateApiKey({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-function Revealed({ value, onDismiss }: { value: string; onDismiss: () => void }) {
+export function Revealed({
+  value,
+  onDismiss,
+  title = "Your new API key",
+  children,
+}: {
+  value: string;
+  onDismiss: () => void;
+  title?: string;
+  /** Extra actions shown beside Copy/Done (e.g. links after creating a workspace). */
+  children?: React.ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -82,7 +93,7 @@ function Revealed({ value, onDismiss }: { value: string; onDismiss: () => void }
 
   return (
     <div className="rounded-xl border border-emerald-900/70 bg-emerald-950/20 p-4">
-      <p className="text-sm text-zinc-200">Your new API key</p>
+      <p className="text-sm text-zinc-200">{title}</p>
       <p className="mt-1 text-xs text-zinc-400">
         Copy it now — it is stored hashed, so this is the only time it can be shown.
       </p>
@@ -91,7 +102,7 @@ function Revealed({ value, onDismiss }: { value: string; onDismiss: () => void }
         {value}
       </code>
 
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={action} onClick={copy}>
           {copied ? (
             <Check size={14} aria-hidden="true" />
@@ -103,6 +114,7 @@ function Revealed({ value, onDismiss }: { value: string; onDismiss: () => void }
         <button type="button" className={action} onClick={onDismiss}>
           Done
         </button>
+        {children}
       </div>
 
       <p aria-live="polite" className="sr-only">

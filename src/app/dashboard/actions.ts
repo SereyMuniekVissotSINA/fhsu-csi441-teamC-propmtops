@@ -26,34 +26,50 @@ function messageOf(error: unknown) {
   return "Something went wrong. Please try again.";
 }
 
+export type WorkspaceCreatedState = FormState & {
+  /** The team key's plaintext — present once, right after creation. */
+  key?: string;
+  slug?: string;
+  name?: string;
+};
+
+/**
+ * Create a (team) workspace with the creator as OWNER, and mint its first
+ * workspace API key — the "team key" — in the same transaction, so a new
+ * workspace is immediately usable from the CLI, the MCP server, and apps that
+ * report usage. The key is returned once for the form to reveal; only its
+ * hash is stored.
+ */
 export async function createWorkspaceAction(
-  _previous: FormState,
+  _previous: WorkspaceCreatedState,
   formData: FormData,
-): Promise<FormState> {
+): Promise<WorkspaceCreatedState> {
   const parsed = createWorkspaceSchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Enter a workspace name." };
   }
 
-  let slug: string;
   try {
     const session = await requireSession();
+    const { key, hashedKey, prefix } = generateApiKey();
+    const slug = await uniqueSlug(parsed.data.name);
     const workspace = await prisma.workspace.create({
       data: {
         name: parsed.data.name,
-        slug: await uniqueSlug(parsed.data.name),
+        slug,
         members: { create: { userId: session.user.id, role: "OWNER" } },
+        apiKeys: {
+          create: { name: "Team key", hashedKey, prefix, createdById: session.user.id },
+        },
       },
+      select: { slug: true, name: true },
     });
-    slug = workspace.slug;
+
+    revalidatePath("/dashboard");
+    return { success: true, key, slug: workspace.slug, name: workspace.name };
   } catch (error) {
     return { error: messageOf(error) };
   }
-
-  // Outside the try: redirect signals itself by throwing, and catching it here
-  // would swallow the navigation.
-  revalidatePath("/dashboard");
-  redirect(`/dashboard?workspace=${slug}`);
 }
 
 export async function createPromptAction(
@@ -357,6 +373,8 @@ export async function createApiKeyAction(
       select: { id: true },
     });
 
+    // The Team page lists keys; show the new one there without a manual reload.
+    revalidatePath("/dashboard/team");
     return { success: true, key, prefix };
   } catch (error) {
     return { error: messageOf(error) };

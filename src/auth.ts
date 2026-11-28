@@ -39,12 +39,13 @@ const oauth: NextAuthConfig["providers"] = configuredOAuthProviders().map(
         }),
 );
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(prisma),
   // The Prisma adapter cannot run on the edge, so sessions stay as JWTs and the
-  // adapter is only used for account/user persistence.
-  session: { strategy: "jwt" },
+  // adapter is only used for account/user persistence. The idle timeout comes
+  // from `authConfig` so the proxy and the server agree on it.
+  session: { ...authConfig.session, strategy: "jwt" },
   providers: [
     ...oauth,
     Credentials({

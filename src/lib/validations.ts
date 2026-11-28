@@ -17,6 +17,31 @@ export const registerSchema = loginSchema.extend({
   name: z.string().min(2, "Name must be at least 2 characters"),
 });
 
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(80, "Name must be 80 characters or fewer"),
+  email: z.string().trim().pipe(z.email("Enter a valid email address")),
+  // Required by the action only when the email changes on a password account.
+  currentPassword: z.string().default(""),
+});
+
+// bcrypt only reads the first 72 bytes, so a longer password would silently
+// stop mattering past that point; refuse it instead.
+const newPassword = z.string()
+  .min(8, "New password must be at least 8 characters")
+  .max(72, "New password must be 72 characters or fewer");
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().default(""),
+  newPassword,
+  confirmPassword: z.string(),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  path: ["confirmPassword"],
+  message: "The new passwords do not match",
+}).refine((data) => data.newPassword !== data.currentPassword, {
+  path: ["newPassword"],
+  message: "Choose a password different from your current one",
+});
+
 export const promptSchema = z.object({
   title: z.string().min(1, "Title is required").max(120),
   body: z.string().min(1, "Body is required"),
@@ -125,6 +150,8 @@ export const restoreRunSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type PromptInput = z.infer<typeof promptSchema>;
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
 export type CreatePromptInput = z.infer<typeof createPromptSchema>;

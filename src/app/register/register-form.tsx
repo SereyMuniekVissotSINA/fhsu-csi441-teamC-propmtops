@@ -7,7 +7,7 @@ import { useState } from "react";
 import { field, primary } from "@/lib/ui";
 import { registerSchema } from "@/lib/validations";
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({ next, email = "" }: { next: string; email?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -91,6 +91,8 @@ export function RegisterForm({ next }: { next: string }) {
           autoComplete="email"
           required
           placeholder="you@example.com"
+          // Carried over when sign-in found no account for this address.
+          defaultValue={email}
         />
       </div>
 
