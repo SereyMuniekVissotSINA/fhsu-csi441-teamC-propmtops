@@ -98,3 +98,8 @@ bun run pops
 Use your own owner email if you did not load the sample data. The interactive
 shell lets you browse prompts, save versions, compare changes, run tests, and
 review generated-code history. Use `bun run pops help` for commands.
+
+## Deploying
+
+See [DEPLOYING.md](DEPLOYING.md) for hosting the app, the environment variables
+it requires, and how to point the CLI and MCP server at a deployed instance.
