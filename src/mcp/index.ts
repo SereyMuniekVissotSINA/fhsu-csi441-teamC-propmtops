@@ -361,7 +361,12 @@ async function main(): Promise<void> {
   // Say where we point and whether a key was found, on stderr, because the
   // usual failure is an editor launching this with no environment at all.
   const client = createClient();
-  note(`v${VERSION} → ${client.url}${client.hasKey ? "" : " (no API key: set X`_API_KEY)"}`);
+  // A stray backtick used to mangle this into "set X`_API_KEY", which is the
+  // one message a reader sees when their editor launched us with no
+  // environment at all — precisely when the name has to be right.
+  note(
+    `v${VERSION} → ${client.url}${client.hasKey ? "" : " (no API key: set POPS_API_KEY)"}`,
+  );
   await server.connect(new StdioServerTransport());
 }
 

@@ -90,9 +90,21 @@ deploy` yourself against the target database whenever you add a migration.
 this, your editor keeps talking to localhost and the deployment looks like it
 is receiving nothing.
 
-For the **MCP server**, set both values wherever your editor defines it. These
-take precedence over the CLI's stored config, which is what you want for an
-editor-launched process:
+The shortcut: open **How to connect** on the *deployed* dashboard
+(`/dashboard/connect`). That page reads the origin it was served from, so the
+MCP config and the `auth login` command it prints already name the deployment —
+copy them as they are. Its **App URL** field is editable if you need to target a
+different instance than the one you are reading it on. `.vscode/mcp.json` asks
+for the same URL and defaults to the deployment.
+
+After publishing the package, people outside the team can use
+`command: "npx"`, `args: ["-y", "promptops-mcp"]` with the same two environment
+values. It needs only Node 20+ and is the same server code, built by
+`bun run mcp:build`. See `packages/mcp/README.md`.
+
+Doing it by hand instead — for the **MCP server**, set both values wherever your
+editor defines it. These take precedence over the CLI's stored config, which is
+what you want for an editor-launched process:
 
 ```env
 POPS_URL="https://<your-app>.vercel.app"

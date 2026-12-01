@@ -25,7 +25,10 @@ function setup(t: TestContext, session?: string, overrides: { url?: string; key?
     });
     rmSync(root, { recursive: true, force: true });
   });
-  saveConfig({ url: "http://old.test", key: "pops_test", session });
+  // https, because the client refuses to put a key on plaintext http to a
+  // non-loopback host — see the guard in client.ts. `fetch` is mocked below, so
+  // the scheme only has to satisfy that rule.
+  saveConfig({ url: "https://old.test", key: "pops_test", session });
   const requests: { url: string; headers: Headers }[] = [];
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
@@ -75,12 +78,12 @@ test("session logout removes the client's cached owner cookie", async (t) => {
 
 test("server changes take effect and explicit shell overrides remain authoritative", async (t) => {
   const { make, requests } = setup(t, undefined, { key: "pops_override" });
-  const shell = make(async () => { updateConfig({ url: "http://new.test", key: "pops_new" }); return 0; });
+  const shell = make(async () => { updateConfig({ url: "https://new.test", key: "pops_new" }); return 0; });
   await executeShellCommand(shell, ["auth", "login"]);
-  assert.equal(shell.client.url, "http://new.test");
+  assert.equal(shell.client.url, "https://new.test");
   assert.ok(requests.length > 0);
   assert.ok(requests.every(({ url, headers }) =>
-    url.startsWith("http://new.test/") && headers.get("authorization") === "Bearer pops_override"));
+    url.startsWith("https://new.test/") && headers.get("authorization") === "Bearer pops_override"));
 });
 
 test("removing the key clears workspace state and prompt completion", async (t) => {

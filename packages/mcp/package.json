@@ -1,0 +1,32 @@
+{
+  "name": "promptops-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Prompt Ops — give an editor agent access to a shared, version-controlled prompt library.",
+  "keywords": [
+    "mcp",
+    "modelcontextprotocol",
+    "prompts",
+    "prompt-management"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SereyMuniekVissotSINA/fhsu-csi441-teamC-propmtops.git",
+    "directory": "packages/mcp"
+  },
+  "type": "module",
+  "bin": {
+    "promptops-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "zod": "^4.5.4"
+  }
+}

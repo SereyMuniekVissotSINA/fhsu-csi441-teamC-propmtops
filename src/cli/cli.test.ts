@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { CliError, assertCredentialCanTravel, sanitizeTarget } from "./client";
 import { maskKey, stripTrailingSlash } from "./config";
 import { box, changeCount, changeLetter, records, table, truncate } from "./format";
 import { matchKey, matchPrompt, parseRange, parseRef, parseVariables } from "./resolve";
@@ -78,6 +79,48 @@ test("keys are masked wherever they are printed", () => {
   assert.ok(!masked.includes("klmnopqrst"), "the secret middle must not be shown");
   assert.ok(masked.startsWith("pops_abcde"));
   assert.equal(maskKey("pops_short"), "pops_s…");
+});
+
+test("a key is never sent over plaintext http to a remote host", () => {
+  // The whole point of the guard: a bearer key on the wire in the clear.
+  assert.throws(() => assertCredentialCanTravel("http://app.example.com"), CliError);
+  assert.throws(() => assertCredentialCanTravel("http://10.0.0.5:3000"), CliError);
+
+  // Loopback cannot be observed by anyone else, so it stays usable.
+  assert.doesNotThrow(() => assertCredentialCanTravel("http://localhost:3000"));
+  assert.doesNotThrow(() => assertCredentialCanTravel("http://127.0.0.1:3000"));
+
+  // https is always fine.
+  assert.doesNotThrow(() => assertCredentialCanTravel("https://app.example.com"));
+});
+
+test("the plaintext-http guard has an explicit opt-out", () => {
+  const previous = process.env.POPS_ALLOW_INSECURE_HTTP;
+  process.env.POPS_ALLOW_INSECURE_HTTP = "1";
+  try {
+    assert.doesNotThrow(() => assertCredentialCanTravel("http://app.example.com"));
+  } finally {
+    if (previous === undefined) delete process.env.POPS_ALLOW_INSECURE_HTTP;
+    else process.env.POPS_ALLOW_INSECURE_HTTP = previous;
+  }
+});
+
+test("a non-http scheme and an unparseable url are refused by name", () => {
+  assert.throws(() => assertCredentialCanTravel("ftp://files.example.com"), /Unsupported scheme/);
+  assert.throws(() => assertCredentialCanTravel("file:///etc/passwd"), /Unsupported scheme/);
+  assert.throws(() => assertCredentialCanTravel("not a url"), /not a valid URL/);
+});
+
+test("credentials embedded in the app url are stripped, so printing it cannot leak them", () => {
+  const cleaned = sanitizeTarget("https://alice:s3cret@app.example.com");
+  assert.ok(!cleaned.includes("s3cret"), "the password must not survive");
+  assert.ok(!cleaned.includes("alice"), "the username must not survive");
+  assert.equal(cleaned, "https://app.example.com");
+
+  // A URL with no userinfo is handed back untouched, trailing slash and all,
+  // because other code already depends on that exact string.
+  assert.equal(sanitizeTarget("https://app.example.com/"), "https://app.example.com/");
+  assert.equal(sanitizeTarget("not a url"), "not a url");
 });
 
 test("urls are normalised so paths concatenate cleanly", () => {

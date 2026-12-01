@@ -1,10 +1,21 @@
 {
   // Exposes the Prompt_Ops prompt library to GitHub Copilot Chat's agent mode.
   //
-  // The server is `src/mcp/index.ts`. It talks to the running web app over the
-  // same HTTP API the dashboard uses, so `bun run dev` has to be up and the key
-  // below has to be valid. See the Copilot Chat section in README.md.
+  // The server is `src/mcp/index.ts`. It talks to a running web app over the
+  // same HTTP API the dashboard uses, so that app has to be reachable and the
+  // key below has to be valid *on it*. See the Copilot Chat section in README.md.
   "inputs": [
+    {
+      // Which instance to talk to. Defaults to the deployment, so the editor
+      // keeps working without `bun run dev`; override with
+      // http://localhost:3000 when developing against a local app. A key is
+      // scoped to the instance that minted it, so this and the key below have
+      // to name the same place.
+      "id": "pops-url",
+      "type": "promptString",
+      "description": "PromptOps app URL (no trailing slash)",
+      "default": "https://fhsu-csi441-team-c-propmtops.vercel.app"
+    },
     {
       // Asked once and kept in VS Code's secret storage, so this file stays
       // committable. Remove this input (and the env entry below) if you would
@@ -26,7 +37,7 @@
       "env": {
         // Same names the CLI reads in src/cli/config.ts, where an environment
         // variable takes precedence over the stored config file.
-        "POPS_URL": "http://localhost:3000",
+        "POPS_URL": "${input:pops-url}",
         "POPS_API_KEY": "${input:pops-api-key}"
       }
     }

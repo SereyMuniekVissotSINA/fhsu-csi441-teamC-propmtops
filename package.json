@@ -11,6 +11,7 @@
     "start": "next start",
     "pops": "bun src/cli/index.ts",
     "mcp": "bun src/mcp/index.ts",
+    "mcp:build": "bun scripts/build-mcp-package.ts",
     "smoke:test": "bun scripts/smoke-test.ts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

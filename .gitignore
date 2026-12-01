@@ -58,3 +58,6 @@ next-env.d.ts
 /SESSION_RECAP.md
 /nvidiaconfig.js
 
+
+# built npx package artifact (rebuild with `bun run mcp:build`)
+/packages/mcp/dist

@@ -99,6 +99,50 @@ Use your own owner email if you did not load the sample data. The interactive
 shell lets you browse prompts, save versions, compare changes, run tests, and
 review generated-code history. Use `bun run pops help` for commands.
 
+To work against a deployed instance instead of a local one, add `--url` to the
+login — a key is only valid on the instance that minted it, and `--save` stores
+the key and the URL together:
+
+```bash
+bun run pops auth login --email you@example.com --url https://your-app.vercel.app
+bun run pops keys create --name "my laptop" --save
+bun run pops auth status   # confirms which host the CLI is pointing at
+```
+
+Signed in to the app, **How to connect** under the dashboard generates the
+editor (MCP) configuration already filled in with the host you are reading it
+on, so there is nothing to hand-edit. See [DEPLOYING.md](DEPLOYING.md).
+
+### For users outside the team
+
+Once [`promptops-mcp`](packages/mcp) is published to npm, outside users will
+need only Node 20+ to connect to a deployed instance — no clone, no bun, no
+database. The following config will work after publication:
+
+```json
+{
+  "servers": {
+    "prompt-ops": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "promptops-mcp"],
+      "env": { "POPS_URL": "https://your-app.vercel.app", "POPS_API_KEY": "pops_…" }
+    }
+  }
+}
+```
+
+They get a workspace API key from the dashboard's **Generate API key**. A key is
+scoped to one workspace and acts as an EDITOR there; it cannot manage members,
+mint keys, or delete a prompt.
+
+Rebuild and publish the package from this repo with:
+
+```bash
+bun run mcp:build                 # bundles src/mcp into packages/mcp/dist, scans for secrets
+cd packages/mcp && npm publish    # needs an npm account that owns the name
+```
+
 ## Deploying
 
 See [DEPLOYING.md](DEPLOYING.md) for hosting the app, the environment variables

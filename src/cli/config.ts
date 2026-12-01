@@ -21,7 +21,7 @@ export type CliConfig = {
   email?: string;
 };
 
-export const DEFAULT_URL = "http://localhost:3000";
+export const DEFAULT_URL = "https://fhsu-csi441-team-c-propmtops.vercel.app";
 
 export function configPath(): string {
   const base = process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config");
