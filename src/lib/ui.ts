@@ -6,8 +6,12 @@ import { cn } from "@/lib/utils";
 // One definition per control, so a styling change lands everywhere at once
 // rather than drifting between the dashboard, the library and the editor.
 
+// `min-h-11` is 44px: the floor WCAG 2.5.8 sets for a pointer target, and
+// about where a button stops feeling cramped next to 15px text. Padding is
+// set alongside it rather than instead of it, so a button with a long label
+// grows horizontally while every button keeps the same height.
 export const action =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-200 transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex min-h-11 items-center justify-center gap-2.5 rounded-lg border border-zinc-700 px-5 py-2.5 text-[0.9375rem] font-medium text-zinc-200 transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-40";
 
 export const primary = cn(
   action,
@@ -20,10 +24,12 @@ export const danger = cn(
   "border-red-900 text-red-300 hover:border-red-700 hover:bg-red-950/40",
 );
 
+// Matched to `action`: inputs and buttons share a row in most forms here, and
+// a short input beside a tall button reads as a mistake.
 export const field =
-  "w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400";
+  "min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-[0.9375rem] text-white outline-none placeholder:text-zinc-500 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400";
 
-export const page = "min-h-screen bg-[#080808] text-white";
+export const page = "min-h-screen bg-zinc-950 text-white";
 
 export const panel = "rounded-xl border border-zinc-800 bg-zinc-950/60 p-6";
 
@@ -59,10 +65,12 @@ export const sectionLabel =
 // --- Tabs --------------------------------------------------------------------
 
 /** Segmented switcher for top-level surfaces. Pairs with `tabItem`. */
-export const tabBar = "flex flex-wrap items-center gap-1";
+export const tabBar = "flex flex-wrap items-center gap-1.5";
 
+// Slightly under `action`'s 44px: these sit in a dense bar where a full
+// button height would push the chrome past the content it frames.
 export const tabItem =
-  "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
+  "inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-[0.9375rem] text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400";
 
 /** The selected tab reads as raised rather than merely coloured. */
 export const tabItemActive = cn(
@@ -71,10 +79,10 @@ export const tabItemActive = cn(
 );
 
 /** Underlined switcher for views *within* a page, subordinate to `tabBar`. */
-export const subTabBar = "flex flex-wrap items-center gap-6 border-b border-zinc-800";
+export const subTabBar = "flex flex-wrap items-center gap-7 border-b border-zinc-800";
 
 export const subTab =
-  "-mb-px border-b-2 border-transparent px-1 pb-2.5 text-sm text-zinc-500 transition hover:text-zinc-200";
+  "-mb-px inline-flex min-h-10 items-center border-b-2 border-transparent px-1 pb-3 text-[0.9375rem] text-zinc-500 transition hover:text-zinc-200";
 
 export const subTabActive = cn(subTab, "border-emerald-500 text-white");
 
@@ -96,8 +104,10 @@ export const entityTitle = "text-2xl font-semibold tracking-tight";
 // --- Pills, badges and keys --------------------------------------------------
 
 /** A read-only fact beside a title — a count, a score, a role. */
+// Mostly read-only facts, but a few are links (Team, Token analytics), so
+// they get enough height to click without being mistaken for buttons.
 export const pill =
-  "inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-400";
+  "inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-[0.8125rem] text-zinc-400";
 
 /** Affirmative state: restored, passing, current. */
 export const pillOk = cn(pill, "border-emerald-900/70 bg-emerald-950/30 text-emerald-400");
@@ -143,6 +153,19 @@ export const emptyState =
 
 export const emptyIcon =
   "flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-600";
+
+// --- Loading placeholders ----------------------------------------------------
+
+/**
+ * A grey block standing in for content that has not arrived yet.
+ *
+ * Deliberately the same zinc-900 as a raised surface rather than a lighter
+ * "shimmer": every dashboard page is a server component running several Prisma
+ * queries, so a placeholder is on screen for a moment on every navigation and
+ * should read as furniture, not as a second thing to look at. Set a width and
+ * height where it is used — this supplies the colour and the pulse only.
+ */
+export const skeleton = "animate-pulse rounded bg-zinc-900";
 
 // --- Search ------------------------------------------------------------------
 

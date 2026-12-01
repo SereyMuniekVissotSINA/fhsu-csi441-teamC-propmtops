@@ -137,3 +137,161 @@
     @apply font-sans;
   }
 }
+/* --- Themes ----------------------------------------------------------------
+ *
+ * Two palettes: `dark` (a warm charcoal, the default) and `vanilla` (a warm
+ * cream light mode). `data-theme` on <html> selects between them.
+ *
+ * These redefine Tailwind's own colour variables rather than introducing a new
+ * set of semantic tokens. Every colour utility in this app compiles to
+ * `var(--color-*)` — `bg-zinc-950` is `background-color: var(--color-zinc-950)`
+ * — so retinting the ramp retints all 500-odd utilities at once, with no class
+ * changes anywhere. The alternative, rewriting every `zinc-800` into a
+ * `border-default` token by hand across 34 files, is the same result reached
+ * through several hundred chances to make a mistake.
+ *
+ * The ramp keeps its meaning in both themes: 950 is the page, 900 a raised
+ * surface, 800 a border, 400 and below are text. Vanilla inverts it — its 950
+ * is the lightest value — so a component written as "dark background, light
+ * text" comes out as "light background, dark text" without being touched.
+ *
+ * Every pair below was checked against WCAG AA (4.5:1 for text, 3:1 for
+ * secondary text). Changing one of these values means re-checking it.
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Warm charcoal rather than the near-black this started as — the same
+     hierarchy, less of the glare that made it feel heavy. */
+  --color-zinc-950: #121011;
+  --color-zinc-900: #1b1718;
+  --color-zinc-800: #2a2426;
+  --color-zinc-700: #3e3739;
+  --color-zinc-600: #574e51;
+  --color-zinc-500: #7b7175;
+  --color-zinc-400: #a79da1;
+  --color-zinc-300: #c8c0c3;
+  --color-zinc-200: #e0dadc;
+  --color-zinc-100: #efeaec;
+  --color-zinc-50: #f8f5f6;
+
+  --color-white: #f9f6f7;
+  --color-black: #0c0a0b;
+
+  --color-emerald-500: #00bb7f;
+  --color-emerald-400: #34d9a0;
+  --color-emerald-300: #6ee7b7;
+
+  --app-font-sans: var(--font-geist-sans);
+  --app-font-heading: var(--font-geist-sans);
+  --app-heading-tracking: -0.02em;
+}
+
+[data-theme="vanilla"] {
+  color-scheme: light;
+
+  /* The ramp inverted into cream. 950 is now the lightest value, so every
+     component that paints `bg-zinc-950` keeps painting the page. */
+  --color-zinc-950: #faf6ec;
+  --color-zinc-900: #f3ecdc;
+  --color-zinc-800: #e3d8c2;
+  --color-zinc-700: #c9bb9f;
+  --color-zinc-600: #9c8d74;
+  --color-zinc-500: #7d6f58;
+  --color-zinc-400: #5f5440;
+  --color-zinc-300: #4a4132;
+  --color-zinc-200: #332c21;
+  --color-zinc-100: #241f17;
+  --color-zinc-50: #17130e;
+
+  /* Both ends of the scale are dark here, which reads oddly as a name and
+     correctly on screen: `text-white` marks emphasis (it sits on the page, so
+     it must be ink), and `text-black` labels the emerald button (it sits on a
+     mid-green fill, so it must also be dark). */
+  --color-white: #241f17;
+  --color-black: #15120c;
+
+  /* Darkened so they carry on cream — the dark theme's mint fails there. */
+  --color-emerald-500: #0f9d63;
+  --color-emerald-400: #0b7a4c;
+  --color-emerald-300: #096540;
+
+  --color-red-400: #b3261e;
+  --color-red-300: #8c1d18;
+  --color-red-950: #fbeae8;
+  --color-red-900: #e8c0bb;
+
+  --color-amber-300: #8a5a00;
+  --color-amber-950: #fbf2e0;
+  --color-amber-900: #e6d2a4;
+
+  --color-emerald-950: #e8f5ee;
+  --color-emerald-900: #b9dcc8;
+
+  /* Warmer, more editorial type to match the paper. A serif for headings only
+     — body copy in this app is dense and reads better in a sans. */
+  --app-font-sans: var(--font-app-sans);
+  --app-font-heading: var(--font-app-serif);
+  --app-heading-tracking: -0.01em;
+}
+
+@layer base {
+  html {
+    font-family: var(--app-font-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Scoped to the element, not a utility class, so no component needs editing
+     for its heading to follow the theme. */
+  h1,
+  h2 {
+    font-family: var(--app-font-heading), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: var(--app-heading-tracking);
+  }
+
+  /* The landing page opts out. It sets `font-system` on its container
+     precisely so the headline paints from a native stack with nothing to
+     download, and a direct `font-family` on h1 would beat that by inheritance
+     alone. Handing it back to `inherit` restores the opt-out. */
+  .font-system :where(h1, h2) {
+    font-family: inherit;
+    letter-spacing: inherit;
+  }
+}
+
+/* The shadcn token layer, pointed at the ramp above.
+ *
+ * `src/components/ui/*` (the account dropdown, buttons, toasts) paints with
+ * these rather than with zinc utilities, and they were left at their stock
+ * light values — which is why the account menu rendered as a white popover on
+ * a dark page. Defining them in terms of the ramp fixes that and costs nothing
+ * per theme: the ramp already flips, so these follow it.
+ *
+ * These sit after the theme blocks so they win over the stock values, and they
+ * are deliberately *not* repeated per theme — a second copy is a second thing
+ * to keep in step. */
+:root {
+  --background: var(--color-zinc-950);
+  --foreground: var(--color-zinc-200);
+
+  --card: var(--color-zinc-900);
+  --card-foreground: var(--color-zinc-200);
+  --popover: var(--color-zinc-900);
+  --popover-foreground: var(--color-zinc-200);
+
+  --primary: var(--color-emerald-500);
+  --primary-foreground: var(--color-black);
+  --secondary: var(--color-zinc-800);
+  --secondary-foreground: var(--color-zinc-200);
+
+  --muted: var(--color-zinc-900);
+  --muted-foreground: var(--color-zinc-400);
+  --accent: var(--color-zinc-800);
+  --accent-foreground: var(--color-white);
+
+  --destructive: var(--color-red-400);
+  --border: var(--color-zinc-800);
+  --input: var(--color-zinc-800);
+  --ring: var(--color-emerald-500);
+}

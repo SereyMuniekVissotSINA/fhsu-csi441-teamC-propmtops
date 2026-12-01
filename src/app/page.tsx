@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/components/theme-toggle";
+
 const features = [
   {
     title: "Auth & Workspaces",
@@ -65,7 +67,7 @@ const steps = [
 /** A static, illustrative history + diff card: shows the product, not a screenshot of data. */
 function VersionPreview() {
   return (
-    <div className="rounded-[7px] border border-zinc-800 bg-[#0a0c0c] p-5 shadow-2xl shadow-emerald-950/30">
+    <div className="rounded-[7px] border border-zinc-800 bg-zinc-900 p-5 shadow-2xl shadow-emerald-950/30">
       <div className="mb-4 flex items-center gap-2">
         <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
         <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
@@ -140,13 +142,13 @@ function HowItWorks() {
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/register"
-                className="rounded-[5px] bg-emerald-500 px-4 py-2 text-[0.9rem] font-medium text-black transition hover:bg-emerald-400"
+                className="inline-flex min-h-11 items-center rounded-[5px] bg-emerald-500 px-5 py-2.5 text-[0.9rem] font-medium text-black transition hover:bg-emerald-400"
               >
                 Create an account
               </Link>
               <Link
                 href="/dashboard/connect"
-                className="rounded-[5px] border border-zinc-700 px-4 py-2 text-[0.9rem] font-medium text-zinc-200 transition hover:bg-zinc-800"
+                className="inline-flex min-h-11 items-center rounded-[5px] border border-zinc-700 px-5 py-2.5 text-[0.9rem] font-medium text-zinc-200 transition hover:bg-zinc-800"
               >
                 Sign in to connect
               </Link>
@@ -171,7 +173,7 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 
 export default function Home() {
   return (
-    <main className="font-system min-h-screen bg-[#0e1111] text-white">
+    <main className="font-system min-h-screen bg-zinc-950 text-white">
       <nav className="border-b border-zinc-800/70">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-3">
@@ -184,28 +186,31 @@ export default function Home() {
           <div className="flex items-center gap-1 sm:gap-2">
             <Link
               href="#how-it-works"
-              className="rounded-[5px] px-3 py-2 text-[0.95rem] font-medium text-zinc-300 transition hover:text-white"
+              className="inline-flex min-h-10 items-center rounded-[5px] px-4 py-2 text-[0.95rem] font-medium text-zinc-300 transition hover:bg-zinc-900 hover:text-white"
             >
               How it works
             </Link>
             <Link
               href="#features"
-              className="rounded-[5px] px-3 py-2 text-[0.95rem] font-medium text-zinc-300 transition hover:text-white"
+              className="inline-flex min-h-10 items-center rounded-[5px] px-4 py-2 text-[0.95rem] font-medium text-zinc-300 transition hover:bg-zinc-900 hover:text-white"
             >
               Features
             </Link>
             <Link
               href="/login"
-              className="rounded-[5px] px-3 py-2 text-[0.95rem] font-medium text-zinc-300 transition hover:text-white"
+              className="inline-flex min-h-10 items-center rounded-[5px] px-4 py-2 text-[0.95rem] font-medium text-zinc-300 transition hover:bg-zinc-900 hover:text-white"
             >
               Sign in
             </Link>
             <Link
               href="/register"
-              className="ml-1 rounded-[5px] bg-emerald-500 px-4 py-2 text-[0.95rem] font-medium text-black transition hover:bg-emerald-400"
+              className="ml-1 inline-flex min-h-10 items-center rounded-[5px] bg-emerald-500 px-5 py-2 text-[0.95rem] font-medium text-black transition hover:bg-emerald-400"
             >
               Get started
             </Link>
+            {/* On the public pages too: the theme is a reading preference, and
+                someone deciding whether to sign up is reading. */}
+            <ThemeToggle className="ml-1" />
           </div>
         </div>
       </nav>

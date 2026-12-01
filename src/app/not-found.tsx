@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#080808] px-6 text-center text-white">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-zinc-950 px-6 text-center text-white">
       <p className="font-mono text-emerald-400">404 / PAGE NOT FOUND</p>
       <h1 className="text-3xl font-semibold">
         This page isn’t in the workspace.

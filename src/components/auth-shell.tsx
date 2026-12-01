@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 import { panel } from "@/lib/ui";
 
@@ -69,7 +70,10 @@ export function AuthShell({
   children: React.ReactNode;
 }) {
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#080808] text-white">
+    <main className="relative min-h-screen overflow-hidden bg-zinc-950 text-white">
+      <div className="absolute top-5 right-5 z-20">
+        <ThemeToggle />
+      </div>
       <Background />
 
       <div className="relative mx-auto grid min-h-screen max-w-6xl items-center gap-12 px-6 py-12 lg:grid-cols-[1fr_minmax(0,26rem)] lg:gap-16">

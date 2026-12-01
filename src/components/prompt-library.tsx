@@ -1,13 +1,30 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { Search, Copy, FileText } from "lucide-react";
 
 import { variableNames, type PromptRecord } from "@/lib/prompts-core";
-import { action, field } from "@/lib/ui";
+import { action, field, panel, skeleton } from "@/lib/ui";
 
-import { PromptGraph } from "./prompt-graph";
+// Loaded only when someone switches to graph view, which most visits never do.
+// The graph is an interactive SVG with its own drag, camera and layout code
+// (`prompt-graph.tsx` plus `src/lib/prompt-graph.ts`); keeping it out of this
+// chunk means arriving at the library does not download a view you may not
+// open. `ssr: false` because the first paint is list view either way, and the
+// graph is useless without the pointer events that only exist in the browser.
+const PromptGraph = dynamic(() => import("./prompt-graph").then((module) => module.PromptGraph), {
+  ssr: false,
+  loading: () => (
+    <div className={`${panel} mb-4`} aria-busy="true">
+      <p role="status" className="text-sm text-zinc-400">
+        Loading the graph view…
+      </p>
+      <div className={`${skeleton} mt-3 h-64 w-full`} />
+    </div>
+  ),
+});
 
 /**
  * The workspace library: search prompts, read any saved version, explore the

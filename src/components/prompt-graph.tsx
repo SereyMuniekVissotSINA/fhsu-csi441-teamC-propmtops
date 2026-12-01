@@ -33,7 +33,7 @@ export function PromptGraph({ prompts, onSelect }: { prompts: PromptRecord[]; on
     const node = byId.get(id);
     if (node?.promptId) onSelect(node.promptId, node.versionId);
   }
-  return <section aria-label="Prompt relationship graph" className="mb-6 overflow-hidden rounded-xl border border-zinc-800 bg-[#0c0d10]">
+  return <section aria-label="Prompt relationship graph" className="mb-6 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 p-4">
       <div><h2 className="font-medium">Graph view</h2><p className="mt-1 text-xs text-zinc-400">Connections from the latest prompt’s tags and variables. Versions belong to their prompt.</p></div>
       <div className="flex flex-wrap gap-4 text-xs text-zinc-300">
