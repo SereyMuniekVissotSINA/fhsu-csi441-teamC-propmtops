@@ -62,12 +62,14 @@ export function relativeTime(at: Date, now: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
-// Registration creates the personal workspace with slug `workspace-<uuid>`
-// (see `/api/register`); every workspace created from the dashboard form is a
-// team workspace, even before anyone else joins it.
-const PERSONAL_SLUG = /^workspace-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** "Personal", or "Team · N" with its member count. */
-export function workspaceKind(slug: string, memberCount: number): string {
-  return PERSONAL_SLUG.test(slug) ? "Personal" : `Team · ${memberCount}`;
+/**
+ * "Personal", or "Team · N" with its member count.
+ *
+ * Takes the workspace's own `isPersonal` flag rather than inferring it. The
+ * previous version matched the slug against `workspace-<uuid>`, which only
+ * ever described workspaces made by `/api/register` — the seeded one and every
+ * pre-uuid registration were filed under Team despite being personal.
+ */
+export function workspaceKind(isPersonal: boolean, memberCount: number): string {
+  return isPersonal ? "Personal" : `Team · ${memberCount}`;
 }

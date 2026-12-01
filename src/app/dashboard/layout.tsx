@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { auth } from "@/auth";
 import { AccountMenu } from "@/components/account-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { BackendUnavailable } from "@/components/backend-unavailable";
 import { isAuthReady } from "@/lib/backend-status";
 import { action, container, page, tabBar, tabItem } from "@/lib/ui";
@@ -25,6 +26,11 @@ const surfaces = [
   // The editor setup guide needs an account (a workspace and an API key), so it
   // lives here rather than on the public landing page.
   { href: "/dashboard/connect", label: "How to connect" },
+  // Last, because it is where a new account starts rather than where anyone
+  // works. `/dashboard` sends a new user here once; after that this link is the
+  // only way back, which is why it stays in the bar rather than disappearing
+  // once setup is marked done.
+  { href: "/dashboard/setup", label: "Setup" },
 ];
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
@@ -39,8 +45,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
     <div className={page}>
       {/* Sticky, so the surface switcher stays reachable down a long run log.
           Blurred rather than opaque to keep the page colour showing through. */}
-      <nav className="sticky top-0 z-20 border-b border-zinc-800/70 bg-[#080808]/85 backdrop-blur">
-        <div className={`${container} flex h-14 items-center gap-6`}>
+      <nav className="sticky top-0 z-20 border-b border-zinc-800/70 bg-zinc-950/85 backdrop-blur">
+        <div className={`${container} flex h-16 items-center gap-7`}>
           <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500 font-mono text-xs font-bold text-black">
               &gt;_
@@ -56,7 +62,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             ))}
           </div>
 
-          <div className="ml-auto shrink-0">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <ThemeToggle />
             {session?.user ? (
               <AccountMenu
                 name={session.user.name ?? null}

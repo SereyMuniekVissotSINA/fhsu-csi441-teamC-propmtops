@@ -4,13 +4,18 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { signOut } from "@/auth";
+// The CLI's own config reader/writer. Importing it here is what lets the
+// browser hand a key straight to the terminal — see `connectThisMachineAction`.
+import { loadConfig, maskKey, updateConfig } from "@/cli/config";
 import { generateApiKey } from "@/lib/api-keys";
+import { appUrl } from "@/lib/app-url";
 import { AuthzError, requireMember, requireSession } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import {
   createApiKeySchema,
   createPromptSchema,
   createWorkspaceSchema,
+  deleteWorkspaceSchema,
   updatePromptSchema,
 } from "@/lib/validations";
 
@@ -67,6 +72,161 @@ export async function createWorkspaceAction(
 
     revalidatePath("/dashboard");
     return { success: true, key, slug: workspace.slug, name: workspace.name };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}
+
+/**
+ * Delete a workspace and everything inside it.
+ *
+ * Lives here beside `createWorkspaceAction` rather than with the team actions:
+ * creating and deleting a workspace are the same concern, and the control is
+ * offered on the dashboard as well as the Team page, so neither surface should
+ * have to reach into the other's folder for it.
+ *
+ * The heaviest operation in the product. Prompts, their versions, generated-code
+ * commits, agent runs, snapshots, API keys and every membership cascade with it
+ * (`onDelete: Cascade` in schema.prisma), so this removes other people's work,
+ * not just the owner's. Nothing about it is append-only and there is no undo.
+ *
+ * That is why the confirmation is the workspace's own name rather than the
+ * second click `deletePromptAction` is happy with: a click is cheap enough to
+ * make by accident, and a prompt is one row's worth of regret where this is the
+ * whole workspace's.
+ *
+ * Deliberately not guarded: deleting your last workspace is allowed. The
+ * dashboard already renders a "No workspaces yet" state with a create form, so
+ * it is a recoverable place to end up, and refusing would be a rule the product
+ * does not otherwise have.
+ */
+export async function deleteWorkspaceAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = deleteWorkspaceSchema.safeParse({
+    workspaceId: formData.get("workspaceId"),
+    confirm: formData.get("confirm"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Type the workspace name to confirm." };
+  }
+  const { workspaceId, confirm } = parsed.data;
+
+  try {
+    // OWNER rather than EDITOR: an editor writes prompts, but ending the
+    // workspace everyone else works in is administrative. Whoever creates a
+    // workspace is made its owner, so this is what "delete the one you made"
+    // resolves to. `requireMember` authenticates before it looks anything up,
+    // and answers 404 to a non-member so the id is not confirmed to exist.
+    await requireMember(workspaceId, "OWNER");
+
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { name: true },
+    });
+    if (!workspace) throw new AuthzError(404, "Workspace not found.");
+
+    // Re-checked on the server, not just in the form: a typed confirmation that
+    // only the browser enforces is decoration.
+    if (confirm !== workspace.name) {
+      return { error: `That does not match. Type “${workspace.name}” exactly to confirm.` };
+    }
+
+    await prisma.workspace.delete({ where: { id: workspaceId } });
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+
+  // Outside the try, as in `deletePromptAction`: `redirect` signals itself by
+  // throwing, and every workspace-scoped page just lost the one it was showing.
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/team");
+  revalidatePath("/dashboard/explorer");
+  revalidatePath("/dashboard/runs");
+  revalidatePath("/dashboard/analytics");
+  redirect("/dashboard");
+}
+
+export type ConnectMachineState = FormState & {
+  /** Where the credentials were written, so the panel can name the file. */
+  path?: string;
+  /** The new key, masked. The plaintext never leaves the server here. */
+  masked?: string;
+  /** What it displaced, masked — null when the CLI had no key before. */
+  replaced?: string | null;
+  workspaceSlug?: string;
+};
+
+/**
+ * Mint a key and write it straight into the CLI's config file, so the terminal
+ * is authenticated without anything being copied or pasted.
+ *
+ * This works only because the app is local: in development the Next server is
+ * a Node process on the same machine as the `pops` CLI, sharing a home
+ * directory, so it can write `~/.config/promptops/config.json` itself. That is
+ * also exactly why it is gated to development — on a deployed instance the
+ * "machine" is the server, and this would write credentials into the host's
+ * home directory, not the visitor's. Same reasoning as the generate route, and
+ * the same `NODE_ENV` check.
+ *
+ * The plaintext key is deliberately never returned. Unlike `createApiKeyAction`
+ * there is nothing for the reader to do with it: the file is already written,
+ * so putting the secret on screen would add exposure and no capability.
+ */
+export async function connectThisMachineAction(
+  _previous: ConnectMachineState,
+  formData: FormData,
+): Promise<ConnectMachineState> {
+  if (process.env.NODE_ENV !== "development") {
+    return {
+      error:
+        "Connecting this machine is available in development only — the server would be writing to its own home directory, not yours.",
+    };
+  }
+
+  const workspaceId = String(formData.get("workspaceId") ?? "");
+
+  try {
+    // Same bar as minting any key: a key carries its creator's authority.
+    const { session } = await requireMember(workspaceId, "OWNER");
+
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { slug: true },
+    });
+    if (!workspace) throw new AuthzError(404, "Workspace not found.");
+
+    // Read before writing, so the panel can say what it displaced. Replacing
+    // the stored key silently is how someone ends up pushing to a workspace
+    // they stopped looking at.
+    const previous = loadConfig().key;
+
+    const { key, hashedKey, prefix } = generateApiKey();
+    await prisma.apiKey.create({
+      data: {
+        workspaceId,
+        name: "This machine",
+        hashedKey,
+        prefix,
+        createdById: session.user.id,
+      },
+      select: { id: true },
+    });
+
+    // Both halves together: a key without the URL leaves the CLI pointed at
+    // whatever it was pointed at before, which is the failure this exists to
+    // remove.
+    const path = updateConfig({ url: await appUrl(), key });
+
+    revalidatePath("/dashboard/team");
+    return {
+      success: true,
+      path,
+      masked: maskKey(key),
+      replaced: previous ? maskKey(previous) : null,
+      workspaceSlug: workspace.slug,
+    };
   } catch (error) {
     return { error: messageOf(error) };
   }
@@ -329,8 +489,13 @@ export async function deleteSnapshotAction(
   return {};
 }
 
-/** The plaintext `key` rides back in the action state; see below. */
-export type ApiKeyState = FormState & { key?: string; prefix?: string };
+/**
+ * The plaintext `key` rides back in the action state; see below. `url` comes
+ * with it so the reveal panel can print a `pops auth login` command that
+ * already names this host, rather than a bare key the reader has to work out
+ * what to do with.
+ */
+export type ApiKeyState = FormState & { key?: string; prefix?: string; url?: string };
 
 /**
  * Mint a workspace API key for the `pops` CLI and the MCP server.
@@ -375,7 +540,7 @@ export async function createApiKeyAction(
 
     // The Team page lists keys; show the new one there without a manual reload.
     revalidatePath("/dashboard/team");
-    return { success: true, key, prefix };
+    return { success: true, key, prefix, url: await appUrl() };
   } catch (error) {
     return { error: messageOf(error) };
   }

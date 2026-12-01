@@ -105,8 +105,10 @@ test("relative times and workspace labels read naturally", () => {
   assert.equal(relativeTime(at("2026-11-28T09:00:00Z"), now), "3 h ago");
   assert.equal(relativeTime(at("2026-11-26T12:00:00Z"), now), "2 days ago");
   assert.equal(relativeTime(at("2026-11-01T12:00:00Z"), now), "2026-11-01");
-  assert.equal(workspaceKind("workspace-3f2a9c1e-8b7d-4e6f-9a01-23456789abcd", 1), "Personal");
-  assert.equal(workspaceKind("team-rocket", 1), "Team · 1");
-  assert.equal(workspaceKind("team-rocket", 4), "Team · 4");
-  assert.equal(workspaceKind("workspace-notes", 1), "Team · 1");
+  // The label follows the workspace's own flag, not its slug: a personal
+  // workspace keeps reading "Personal" however it happens to be named.
+  assert.equal(workspaceKind(true, 1), "Personal");
+  assert.equal(workspaceKind(true, 4), "Personal");
+  assert.equal(workspaceKind(false, 1), "Team · 1");
+  assert.equal(workspaceKind(false, 4), "Team · 4");
 });

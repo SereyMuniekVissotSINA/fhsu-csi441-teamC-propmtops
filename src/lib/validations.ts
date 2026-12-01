@@ -54,6 +54,15 @@ export const createWorkspaceSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(60),
 });
 
+// Deleting a workspace takes every prompt, version, commit, run, snapshot and
+// key with it, so the confirmation is the workspace's own name rather than a
+// second click. The action compares it against the stored name; the schema only
+// insists that something was typed.
+export const deleteWorkspaceSchema = z.object({
+  workspaceId: z.string().min(1),
+  confirm: z.string().trim().min(1, "Type the workspace name to confirm."),
+});
+
 export const memberSchema = z.object({
   email: z.email("Enter the member's email address"),
   role: z.enum(workspaceRoles),
@@ -154,6 +163,7 @@ export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type PromptInput = z.infer<typeof promptSchema>;
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
+export type DeleteWorkspaceInput = z.infer<typeof deleteWorkspaceSchema>;
 export type CreatePromptInput = z.infer<typeof createPromptSchema>;
 export type UpdatePromptInput = z.infer<typeof updatePromptSchema>;
 export type GenerateCodeInput = z.infer<typeof generateCodeSchema>;

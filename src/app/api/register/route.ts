@@ -39,7 +39,13 @@ export async function POST(request: Request) {
           create: {
             role: "OWNER",
             workspace: {
-              create: { name: `${name}'s workspace`, slug: `workspace-${randomUUID()}` },
+              create: {
+                name: `${name}'s workspace`,
+                slug: `workspace-${randomUUID()}`,
+                // The one place a personal workspace is made. Everything
+                // else — the dashboard form, the CLI — makes team ones.
+                isPersonal: true,
+              },
             },
           },
         },

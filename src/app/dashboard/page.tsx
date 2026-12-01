@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { FileText, Layers } from "lucide-react";
 
 import { canEdit, requireSessionPage } from "@/lib/authz";
@@ -22,7 +23,8 @@ import {
   tabItemActive,
 } from "@/lib/ui";
 
-import { GenerateApiKey } from "./generate-api-key";
+import { DeleteWorkspace } from "./delete-workspace";
+import { ConnectThisMachine, GenerateApiKey } from "./generate-api-key";
 import { NewPromptForm, NewWorkspaceForm } from "./new-forms";
 
 export const metadata: Metadata = {
@@ -40,6 +42,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const session = await requireSessionPage("/dashboard");
   const { workspace: requested } = await searchParams;
 
+  // A new account is sent through the setup guide once. Checked here rather
+  // than in the layout on purpose: a layout-level redirect would also catch
+  // /dashboard/setup itself and loop, and would trap someone who just wants to
+  // look at another page first. Finishing or skipping stamps the column, so
+  // this fires once per account and never again.
+  const { setupCompletedAt } = (await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { setupCompletedAt: true },
+  })) ?? { setupCompletedAt: new Date() };
+  if (!setupCompletedAt) redirect("/dashboard/setup");
+
   // Server component reads Prisma directly — going back out through the API
   // routes would add a round trip for no benefit.
   const workspaces = await prisma.workspace.findMany({
@@ -47,7 +60,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     orderBy: { createdAt: "asc" },
     include: {
       members: { where: { userId: session.user.id }, select: { role: true } },
-      _count: { select: { prompts: true, members: true } },
+      _count: {
+        select: { prompts: true, members: true, apiKeys: true, agentRuns: true, snapshots: true },
+      },
     },
   });
 
@@ -72,9 +87,25 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     );
   }
 
-  const active =
-    workspaces.find((w) => w.slug === requested) ?? workspaces[0];
+  // Two tabs, because the two kinds answer different questions: "my own
+  // scratch space" and "the places I work with other people". Registration
+  // makes exactly one personal workspace, so Personal is usually a single
+  // destination while Team grows.
+  const personal = workspaces.filter((w) => w.isPersonal);
+  const team = workspaces.filter((w) => !w.isPersonal);
+
+  const active = workspaces.find((w) => w.slug === requested) ?? workspaces[0];
   const role = active.members[0]?.role ?? "VIEWER";
+  // The tab follows the workspace rather than its own query parameter: one
+  // source of truth means a link can never select a workspace while showing
+  // the other tab as current.
+  const activeIsPersonal = active.isPersonal;
+  const group = activeIsPersonal ? personal : team;
+
+  const tabs = [
+    { label: "Personal", list: personal, current: activeIsPersonal },
+    { label: "Team", list: team, current: !activeIsPersonal },
+  ].filter((tab) => tab.list.length > 0);
 
   const prompts = await prisma.prompt.findMany({
     where: { workspaceId: active.id },
@@ -89,10 +120,34 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   return (
     <main className={`${container} py-8`}>
       {/* Which workspace, before what is in it: the switcher is the outermost
-          choice on this page, so it sits above the title it changes. */}
-      {workspaces.length > 1 ? (
+          choice on this page, so it sits above the title it changes.
+
+          Two levels — kind, then which one of that kind. A tab is a link to
+          the first workspace in its group rather than a filter, so every tab
+          is a real destination and the page never renders a selected tab with
+          nothing under it. Tabs with no workspaces are dropped entirely. */}
+      {tabs.length > 1 ? (
+        <nav aria-label="Workspace kind" className={`${tabBar} mb-3`}>
+          {tabs.map((tab) => (
+            <Link
+              key={tab.label}
+              href={`/dashboard?workspace=${tab.list[0].slug}`}
+              aria-current={tab.current ? "page" : undefined}
+              className={tab.current ? tabItemActive : tabItem}
+            >
+              {tab.label}
+              <span className="text-xs text-zinc-500">{tab.list.length}</span>
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+
+      {/* The second level only earns its row when the active tab holds more
+          than one workspace — with a single personal workspace there is
+          nothing to choose between. */}
+      {group.length > 1 ? (
         <nav aria-label="Workspaces" className={`${tabBar} mb-5`}>
-          {workspaces.map((workspace) => (
+          {group.map((workspace) => (
             <Link
               key={workspace.id}
               href={`/dashboard?workspace=${workspace.slug}`}
@@ -101,7 +156,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             >
               {workspace.name}
               <span className="text-xs text-zinc-500">
-                {workspaceKind(workspace.slug, workspace._count.members)}
+                {workspaceKind(workspace.isPersonal, workspace._count.members)}
               </span>
             </Link>
           ))}
@@ -120,7 +175,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           {active._count.prompts} prompt{active._count.prompts === 1 ? "" : "s"}
         </span>
         <span className={pill}>you are {role.toLowerCase()}</span>
-        <span className={pill}>{workspaceKind(active.slug, active._count.members)}</span>
+        <span className={pill}>{workspaceKind(active.isPersonal, active._count.members)}</span>
         <Link className={cn(pill, "text-emerald-400 hover:border-emerald-800 hover:text-emerald-300")} href={`/dashboard/team?workspace=${active.slug}`}>
           Team &amp; activity
         </Link>
@@ -225,8 +280,43 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               <div className={paneHeader}>
                 <h2 className={sectionLabel}>API key</h2>
               </div>
-              <div className="p-4">
+              <div className="space-y-4 p-4">
                 <GenerateApiKey workspaceId={active.id} />
+                {/* `NODE_ENV` is read on the server and passed down: a client
+                    component cannot see it, and the action re-checks it. */}
+                <div className="border-t border-zinc-800 pt-4">
+                  <ConnectThisMachine
+                    workspaceId={active.id}
+                    isDevelopment={process.env.NODE_ENV === "development"}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Whoever creates a workspace is made its owner, so this is where
+              "delete the one I made" lives. Offered here as well as on the
+              Team page because the dashboard is where you switch between
+              workspaces, and so is where you notice one you no longer want.
+              OWNER here is presentation; `deleteWorkspaceAction` re-checks it. */}
+          {role === "OWNER" ? (
+            <div className={surface}>
+              <div className={paneHeader}>
+                <h2 className={`${sectionLabel} text-red-300`}>Delete workspace</h2>
+              </div>
+              <div className="p-4">
+                <DeleteWorkspace
+                  workspaceId={active.id}
+                  name={active.name}
+                  counts={{
+                    prompts: active._count.prompts,
+                    apiKeys: active._count.apiKeys,
+                    agentRuns: active._count.agentRuns,
+                    snapshots: active._count.snapshots,
+                    members: active._count.members,
+                  }}
+                  isLastWorkspace={workspaces.length === 1}
+                />
               </div>
             </div>
           ) : null}

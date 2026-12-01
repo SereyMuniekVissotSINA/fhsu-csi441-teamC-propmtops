@@ -14,7 +14,8 @@ import {
 import { formatTokens } from "@/lib/token-analytics";
 import { action, panel } from "@/lib/ui";
 
-import { GenerateApiKey } from "../generate-api-key";
+import { ConnectThisMachine, GenerateApiKey } from "../generate-api-key";
+import { DeleteWorkspace } from "../delete-workspace";
 import { AddMemberForm, MemberControls, RevokeKeyButton } from "./team-forms";
 
 export const metadata: Metadata = {
@@ -43,9 +44,14 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
     where: { members: { some: { userId: session.user.id } } },
     orderBy: { createdAt: "asc" },
     select: {
-      id: true, name: true, slug: true,
+      id: true, name: true, slug: true, isPersonal: true,
       members: { where: { userId: session.user.id }, select: { role: true } },
-      _count: { select: { members: true } },
+      // Prompts, runs, snapshots and keys are counted for the delete
+      // confirmation, which spells out what would go rather than saying
+      // "everything". One `_count` costs nothing next to the queries below.
+      _count: {
+        select: { members: true, prompts: true, apiKeys: true, agentRuns: true, snapshots: true },
+      },
     },
   });
   if (workspaces.length === 0) {
@@ -193,7 +199,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
     <main className="mx-auto max-w-6xl space-y-8 px-6 py-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs tracking-wide text-zinc-500 uppercase">{workspaceKind(active.slug, active._count.members)} workspace</p>
+          <p className="text-xs tracking-wide text-zinc-500 uppercase">{workspaceKind(active.isPersonal, active._count.members)} workspace</p>
           <h1 className="text-2xl font-semibold">{active.name} · Team</h1>
           <p className="mt-1 text-sm text-zinc-400">
             {members.length} member{members.length === 1 ? "" : "s"} · you are {roleLabel[myRole].toLowerCase()} ·{" "}
@@ -206,7 +212,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
             {workspaces.map((w) => (
               <Link key={w.id} href={`/dashboard/team?workspace=${w.slug}`}
                 className={w.id === active.id ? `${action} border-emerald-500 text-emerald-400` : action}>
-                {w.name} <span className="text-xs text-zinc-500">{workspaceKind(w.slug, w._count.members)}</span>
+                {w.name} <span className="text-xs text-zinc-500">{workspaceKind(w.isPersonal, w._count.members)}</span>
               </Link>
             ))}
           </nav>
@@ -320,9 +326,41 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
                   ))}
                 </ul>
               )}
-              <div className="mt-5 border-t border-zinc-800 pt-5">
+              <div className="mt-5 space-y-4 border-t border-zinc-800 pt-5">
                 <GenerateApiKey workspaceId={workspaceId} />
+                <div className="border-t border-zinc-800 pt-4">
+                  <ConnectThisMachine
+                    workspaceId={workspaceId}
+                    isDevelopment={process.env.NODE_ENV === "development"}
+                  />
+                </div>
               </div>
+            </section>
+          ) : null}
+
+          {/* Danger zone — owners only, and last, because it ends the page it
+              sits on. Gated on OWNER here for presentation; `deleteWorkspaceAction`
+              re-checks it, which is what actually enforces the rule. */}
+          {isOwner ? (
+            <section className={panel} aria-labelledby="danger-heading">
+              <h2 id="danger-heading" className="text-lg font-medium text-red-300">
+                Danger zone
+              </h2>
+              <p className="mt-1 mb-4 text-xs text-zinc-500">
+                Removes this workspace and everything it holds from the database.
+              </p>
+              <DeleteWorkspace
+                workspaceId={workspaceId}
+                name={active.name}
+                counts={{
+                  prompts: active._count.prompts,
+                  apiKeys: active._count.apiKeys,
+                  agentRuns: active._count.agentRuns,
+                  snapshots: active._count.snapshots,
+                  members: active._count.members,
+                }}
+                isLastWorkspace={workspaces.length === 1}
+              />
             </section>
           ) : null}
         </div>

@@ -50,7 +50,7 @@ async function main() {
   const workspace = await prisma.workspace.upsert({
     where: { slug: "personal" },
     update: {},
-    create: { name: "Personal workspace", slug: "personal" },
+    create: { name: "Personal workspace", slug: "personal", isPersonal: true },
   });
 
   // Upserted separately rather than nested under the workspace: on a re-seed the

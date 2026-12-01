@@ -24,6 +24,12 @@ model User {
   passwordHash  String?
   role          Role      @default(USER)
 
+  // Null until this account has been through the setup guide. `/dashboard`
+  // sends a null-stamped user to `/dashboard/setup` once; finishing or skipping
+  // stamps it, and the guide stays reachable from the nav afterwards. A column
+  // rather than a derived "has no prompts yet", so dismissing it sticks.
+  setupCompletedAt DateTime?
+
   accounts        Account[]
   sessions        Session[]
   prompts         Prompt[]
@@ -103,6 +109,18 @@ model Workspace {
   id   String @id @default(cuid())
   name String
   slug String @unique
+
+  // Which of the dashboard's two tabs this belongs under. Set once at
+  // creation: registration makes a personal workspace, the dashboard form
+  // makes a team one.
+  //
+  // A column rather than a guess from the slug. The slug convention
+  // (`workspace-<uuid>`) only ever described workspaces made by `/api/register`
+  // — the seeded one is `personal`, and any renamed or hand-made workspace
+  // matches nothing — so the heuristic quietly filed real personal workspaces
+  // under Team. Adding a member does not change it: "personal" is what it was
+  // created as, not a live count.
+  isPersonal Boolean @default(false)
 
   members   Membership[]
   prompts   Prompt[]

@@ -18,8 +18,15 @@ export async function isDatabaseReady(): Promise<boolean> {
   try {
     // Probe application tables too: SELECT 1 succeeds even before migrations.
     await Promise.all([
-      prisma.user.findFirst({ select: { id: true } }),
-      prisma.workspace.findFirst({ select: { id: true } }),
+      // `setupCompletedAt` is selected, not just `id`: the dashboard reads it
+      // on every render to decide whether to show the setup guide, so a
+      // database still on the migration before it has to report itself as not
+      // ready rather than fail mid-render.
+      prisma.user.findFirst({ select: { id: true, setupCompletedAt: true } }),
+      // `isPersonal` for the same reason as `setupCompletedAt` above: the
+      // dashboard splits its workspace tabs on it every render, so a database
+      // on the migration before it must report itself not ready.
+      prisma.workspace.findFirst({ select: { id: true, isPersonal: true } }),
       prisma.membership.findFirst({ select: { id: true } }),
       prisma.prompt.findFirst({ select: { id: true } }),
       prisma.promptVersion.findFirst({ select: { id: true } }),
