@@ -64,3 +64,6 @@ next-env.d.ts
 
 # standalone `pops` build, attached to a GitHub release (`bun run pops:build`)
 /release
+
+# Built by scripts/build-cli.ts on every dev/build; served at /pops.mjs
+/public/pops.mjs

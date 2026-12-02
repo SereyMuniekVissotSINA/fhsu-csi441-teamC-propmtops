@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 import { SetupGuide } from "@/components/setup-guide";
 import { appUrl } from "@/lib/app-url";
@@ -11,16 +12,21 @@ export const metadata: Metadata = {
 // Signed-in only. The proxy already sends anonymous visitors to /login for
 // anything under /dashboard; this check keeps the page safe if that ever moves.
 //
-// The guide is handed this app's own origin rather than assuming one. Read on a
-// deployment, every command and the MCP config now name that host, so a key
-// minted here is used against the instance that issued it — the page used to
-// print `http://localhost:3000` regardless, which made a working deployment
-// look like it was receiving nothing.
+// Commands name the app instance that issued the reader's key, whether that
+// instance is local or deployed.
+//
+// The reader's OS is guessed here from the user agent rather than in the
+// browser after mount, so the first render already shows their commands and
+// nothing flips once the page hydrates.
 export default async function ConnectPage() {
   await requireSessionPage("/dashboard/connect");
+  const userAgent = (await headers()).get("user-agent") ?? "";
   return (
     <main>
-      <SetupGuide appUrl={await appUrl()} />
+      <SetupGuide
+        appUrl={await appUrl()}
+        initialPlatform={/Windows/i.test(userAgent) ? "windows" : "macos"}
+      />
     </main>
   );
 }

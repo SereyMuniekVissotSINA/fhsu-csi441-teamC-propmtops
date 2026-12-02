@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
+  MAX_RUN_TEXT_CHARS,
   UNFILED,
   classifyLocalChanges,
   describeRestore,
@@ -16,6 +17,18 @@ import { composePrompt, variableNames } from "@/lib/prompts-core";
 import { canMintKey } from "@/lib/roles";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
 
+import {
+  AGENTS,
+  agentArgs,
+  codexDefaultModel,
+  isAgentId,
+  launchAgent,
+  parseClaudeResult,
+  parseCodexEvents,
+  readCodexConfig,
+  usdAmount,
+  type AgentResult,
+} from "./agent";
 import { CliError, createClient, type Client } from "./client";
 import { ask, confirm } from "./confirm";
 import {
@@ -98,6 +111,8 @@ Snapshots and agent runs
   snapshots [--archived]        This workspace's branches, and their drift
   status [--diff]               What has changed since the active baseline
   push --prompt "…"             Record the diff as a run  (--agent, --snapshot)
+  agent <claude|codex> "task"   Run the agent here, then record its run and
+                                its real token usage in one go  (--model)
   restore <r7>                  Put a run's pre-run files back  (--yes)
   restore --watch --yes         Apply restores asked for on the website
 
@@ -189,6 +204,7 @@ type Options = {
   prompt?: string;
   agent?: string;
   response?: string;
+  model?: string;
   yes: boolean;
   watch: boolean;
 };
@@ -220,6 +236,7 @@ async function main(argv: string[]): Promise<number> {
       prompt: { type: "string" },
       agent: { type: "string" },
       response: { type: "string" },
+      model: { type: "string" },
       yes: { type: "boolean", default: false },
       watch: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -285,6 +302,8 @@ async function main(argv: string[]): Promise<number> {
       return status(options);
     case "push":
       return push(client(), options);
+    case "agent":
+      return agentRun(client(), rest[0], rest.slice(1).join(" "), options);
     case "restore":
       return restore(client(), rest[0], options);
     default:
@@ -1664,6 +1683,156 @@ async function watchRestores(client: Client, options: Options): Promise<number> 
 // Long enough not to hammer the app from a pane left open all afternoon, short
 // enough that clicking Restore on the website feels answered.
 const WATCH_INTERVAL_MS = 10_000;
+
+// --- agent ------------------------------------------------------------------
+
+/**
+ * `pops agent claude "task"` — the whole loop in one command.
+ *
+ *   1. baseline the project, if it has none (or refuse if it has unpushed edits)
+ *   2. save the task as a version of this project's "agent tasks" prompt
+ *   3. run the agent headless, with its own login, in this folder
+ *   4. push the diff as a run, with the agent's reply kept beside it
+ *   5. report the tokens the agent says it used, against that prompt version
+ *
+ * Each step is the same code the separate commands run — `takeBaseline`,
+ * `push`, the prompts and usage routes — so this is a sequence, not a second
+ * implementation. The token counts are the agent's own report of the session
+ * (Claude Code's `modelUsage`, Codex's `turn.completed`), never estimated here.
+ */
+async function agentRun(
+  client: Client,
+  name: string | undefined,
+  task: string,
+  options: Options,
+): Promise<number> {
+  if (!isAgentId(name)) {
+    throw new CliError('Which agent? Use `pops agent claude "task"` or `pops agent codex "task"`.');
+  }
+  const request = (task || options.prompt || "").trim();
+  if (!request) {
+    throw new CliError(`What should it do? For example: pops agent ${name} "Add an ingredients section"`);
+  }
+  const agent = AGENTS[name];
+  const root = projectRoot(options);
+  const step = (n: number, text: string) =>
+    console.log(`\n${paint(`${n}/5`, "cyan")} ${paint(text, "bold")}`);
+
+  // 1 — a baseline to measure the agent against.
+  step(1, "Baseline");
+  if (!activeSnapshot(root)) {
+    await takeBaseline(client, options.snapshot ?? suggestedName(root), options);
+  } else {
+    const { snapshot, changes } = localChanges(root);
+    if (changes.length > 0 && !options.yes) {
+      // Recording someone's own unpushed edits as the agent's work would make
+      // the run a false record, so this stops rather than guessing.
+      throw new CliError(
+        `${changes.length} file${changes.length === 1 ? " has" : "s have"} changed since the ${snapshot.name} baseline, before the agent started.\n` +
+          "They would be recorded as the agent's work. Either push them first\n" +
+          '(`pops push --prompt "…"`), re-baseline with `pops snapshot`, or pass --yes to include them.',
+      );
+    }
+    console.log(
+      changes.length > 0
+        ? `Using ${paint(snapshot.name, "bold")}, including ${changes.length} earlier change${changes.length === 1 ? "" : "s"} (--yes).`
+        : `Using ${paint(snapshot.name, "bold")} — nothing has changed since its baseline.`,
+    );
+  }
+
+  // 2 — the request becomes a prompt version, which is what usage is filed against.
+  step(2, "Save the request as a prompt version");
+  const workspace = await chooseWorkspace(client, root, options);
+  const title = options.title?.trim() || `${basename(root)} - agent tasks`;
+  const existing = (await fetchAllPrompts(client, workspace.id)).find((p) => p.title === title);
+  const saved = existing
+    ? await client.request<PromptDetail>(`/api/prompts/${existing.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title,
+          body: request,
+          tags: existing.versions[0]?.tags ?? "agent",
+          note: `Task for ${agent.label}`,
+        }),
+      })
+    : await client.request<PromptDetail>("/api/prompts", {
+        method: "POST",
+        body: JSON.stringify({ workspaceId: workspace.id, title, body: request, tags: "agent" }),
+      });
+  const versionId = saved.versions[0]?.id;
+  if (!versionId) throw new CliError("The prompt was saved, but the server did not return its version.");
+  console.log(`${existing ? "New version of" : "Created"} ${paint(title, "bold")} in ${workspace.slug}`);
+
+  // 3 — the agent does the work.
+  const model = name === "codex" ? (options.model ?? codexDefaultModel(readCodexConfig())) : options.model;
+  step(3, `Run ${agent.label}`);
+  console.log(paint(`  ${root}${model ? ` · ${model}` : ""} · this can take a few minutes`, "dim"));
+  let launched: Awaited<ReturnType<typeof launchAgent>>;
+  try {
+    launched = await launchAgent(name, agentArgs(name, request, options.model), root);
+  } catch (error) {
+    throw new CliError(error instanceof Error ? error.message : String(error));
+  }
+  let result: AgentResult;
+  try {
+    result =
+      name === "claude"
+        ? parseClaudeResult(launched.stdout, model)
+        : parseCodexEvents(launched.stdout, model ?? "codex");
+  } catch (error) {
+    const tail = launched.stderr.trim().split(/\r?\n/).slice(-3).join("\n");
+    throw new CliError(`${error instanceof Error ? error.message : String(error)}${tail ? `\n${tail}` : ""}`);
+  }
+  console.log(paint(`  done in ${(launched.ms / 1000).toFixed(1)}s`, "dim"));
+  if (result.reply) {
+    for (const line of result.reply.trim().split(/\r?\n/).slice(0, 8)) console.log(`  ${line}`);
+  }
+
+  // 4 — what actually changed on disk, recorded as the run.
+  step(4, "Record the run");
+  await push(client, {
+    ...options,
+    snapshot: undefined,
+    prompt: request,
+    agent: agent.pushName,
+    response: result.reply.slice(0, MAX_RUN_TEXT_CHARS),
+  });
+
+  // 5 — the agent's own token count, filed against the prompt version.
+  step(5, "Report token usage");
+  for (const [index, usage] of result.usage.entries()) {
+    if (usage.inputTokens + usage.outputTokens === 0) {
+      console.log(paint(`  ${usage.model}: the agent reported no tokens`, "dim"));
+      continue;
+    }
+    await client.request("/api/usage", {
+      method: "POST",
+      body: JSON.stringify({
+        requestId: `${agent.pushName}-${result.sessionId ?? Date.now()}-${index + 1}`,
+        promptVersionId: versionId,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        tokenUnit: "tokens",
+        latency: { value: launched.ms, unit: "ms" },
+        estimatedCost: { amount: usdAmount(usage.costUsd), currency: "USD" },
+        model: usage.model,
+        workload: "agent-run",
+        measuredAt: new Date().toISOString(),
+      }),
+    });
+    console.log(
+      `  ${usage.model.padEnd(24)} ${usage.inputTokens.toLocaleString("en-US")} in · ${usage.outputTokens.toLocaleString("en-US")} out · $${usage.costUsd.toFixed(4)}`,
+    );
+  }
+
+  console.log(
+    paint(
+      `\nAgent runs       ${client.url}/dashboard/runs\nToken analytics  ${client.url}/dashboard/analytics`,
+      "dim",
+    ),
+  );
+  return 0;
+}
 
 // --- plumbing ---------------------------------------------------------------
 

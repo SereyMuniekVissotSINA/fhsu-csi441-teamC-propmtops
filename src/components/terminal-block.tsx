@@ -59,12 +59,19 @@ export function Block({
   code,
   label,
   prompt = false,
+  wrap = false,
 }: {
   title: string;
   hint?: string;
   code: string;
   label: string;
   prompt?: boolean;
+  /**
+   * Wrap long lines instead of scrolling sideways, with a hanging indent so a
+   * wrapped command still reads as one line. Only the display changes — Copy
+   * still copies the exact text.
+   */
+  wrap?: boolean;
 }) {
   return (
     <div className="overflow-hidden rounded-[5px] border border-zinc-800 bg-zinc-950/70">
@@ -87,14 +94,26 @@ export function Block({
       ) : null}
 
       {/* Wide code scrolls inside its own box rather than widening the page. */}
-      <pre className="font-system-mono overflow-x-auto px-4 py-[1.1rem] text-[0.9rem] leading-[1.9] text-zinc-200">
+      <pre
+        className={
+          wrap
+            ? "font-system-mono px-4 py-[1.1rem] text-[0.875rem] leading-[1.8] break-words whitespace-pre-wrap text-zinc-200 [overflow-wrap:anywhere]"
+            : "font-system-mono overflow-x-auto px-4 py-[1.1rem] text-[0.9rem] leading-[1.9] text-zinc-200"
+        }
+      >
         <code>
           {prompt
             ? code.split("\n").map((line, index) => (
                 // Index as key: these are static command lines that never
                 // reorder, and two steps can legitimately repeat a line.
-                <span key={index} className="block">
-                  <span className="mr-[0.65rem] text-emerald-400" aria-hidden="true">
+                <span
+                  key={index}
+                  className={wrap ? "block pl-[1.2rem] -indent-[1.2rem]" : "block"}
+                >
+                  <span
+                    className={wrap ? "inline-block w-[1.2rem] indent-0 text-emerald-400" : "mr-[0.65rem] text-emerald-400"}
+                    aria-hidden="true"
+                  >
                     ›
                   </span>
                   {line}
