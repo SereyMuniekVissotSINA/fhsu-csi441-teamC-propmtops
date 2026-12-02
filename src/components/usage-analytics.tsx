@@ -166,7 +166,7 @@ function IntegrationHelp({ versions }: { versions: Version[] }) {
   };
   return <details className={`${panel} space-y-3`}>
     <summary className="cursor-pointer font-medium">How to record usage</summary>
-    <p className="text-sm text-zinc-400">An external application sends its measured usage after executing a saved prompt. Create a workspace API key as an owner in the dashboard. Keep it server-side. This page does not call an AI provider or automatically record the editor’s draft tests.</p>
+    <p className="text-sm text-zinc-400">An external application sends its measured usage after executing a saved prompt. Create your own workspace API key in the dashboard. Keep it server-side. This page does not call an AI provider or automatically record the editor’s draft tests.</p>
     <label className="block space-y-1 text-sm"><span>Executed prompt version (copy its ID in the payload)</span>
       <select className={field} value={versionId} onChange={event => setVersionId(event.target.value)}>
         {versions.map(v => <option key={v.id} value={v.id}>{v.label} · {v.note || "Saved version"}</option>)}

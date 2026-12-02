@@ -5,11 +5,15 @@ import { redirect } from "next/navigation";
 
 import { AuthzError, requireMember, wouldOrphanWorkspace } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { KEY_ROLE, ownKeysOnly } from "@/lib/roles";
 import { memberSchema, updateMemberSchema } from "@/lib/validations";
 
-// Team management from the browser, mirroring the owner-only rules of
+// Team management from the browser, mirroring the rules of
 // `/api/workspaces/[id]/members` and `/api/workspaces/[id]/keys`. Every action
-// re-checks OWNER on the server; hidden buttons are not a security boundary.
+// re-checks the role on the server; hidden buttons are not a security boundary.
+//
+// Membership changes are owner-only. Keys are not: they are per-person, so any
+// member who can write may hold one of their own — see `canMintKey`.
 
 export type TeamFormState = { error?: string; success?: string };
 
@@ -106,9 +110,18 @@ export async function revokeKeyAction(_previous: TeamFormState, formData: FormDa
   const workspaceId = String(formData.get("workspaceId") ?? "");
   const keyId = String(formData.get("keyId") ?? "");
   try {
-    await requireMember(workspaceId, "OWNER");
+    // Anyone who can hold a key can retire their own; owners can retire
+    // anyone's, since somebody has to revoke the key of a member who left.
+    // Ownership rides in the `where`, so revoking someone else's key matches no
+    // row and reports "not found" rather than confirming it exists.
+    const { session, role } = await requireMember(workspaceId, KEY_ROLE);
     const { count } = await prisma.apiKey.updateMany({
-      where: { id: keyId, workspaceId, revokedAt: null },
+      where: {
+        id: keyId,
+        workspaceId,
+        revokedAt: null,
+        ...ownKeysOnly(role, session.user.id),
+      },
       data: { revokedAt: new Date() },
     });
     if (count === 0) throw new AuthzError(404, "Key not found or already revoked.");

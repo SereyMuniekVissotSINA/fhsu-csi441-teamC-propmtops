@@ -200,7 +200,7 @@ function banner(shell: Shell): string {
 /**
  * `csi441=#` when you own the workspace, `csi441=>` when you do not — the
  * distinction psql draws between a superuser and everyone else, and one that
- * matters here too: owners mint keys and move members, editors cannot.
+ * matters here too: editors and owners mint their own keys, only owners move members.
  */
 function prompting(shell: Shell, continued: boolean): string {
   const left = shell.workspace?.slug ?? "pops";
@@ -345,7 +345,7 @@ const META: MetaSpec[] = [
   { group: "Connection", name: "\\conninfo", blurb: "app, credential, workspace, role" },
   { group: "Catalogue", name: "\\l", args: "[+]", blurb: "workspaces (+ their ids)" },
   { group: "Catalogue", name: "\\du", blurb: "members of this workspace, and their roles" },
-  { group: "Catalogue", name: "\\dk", blurb: "API keys of this workspace (owners only)" },
+  { group: "Catalogue", name: "\\dk", blurb: "API keys you can see in this workspace" },
   { group: "Catalogue", name: "\\dp", args: "[+] [pattern]", blurb: "prompts (+ their tags)" },
   { group: "Catalogue", name: "\\ds", args: "[+]", blurb: "snapshots and local drift (+ archived)" },
   { group: "Catalogue", name: "\\dr", args: "[rN]", blurb: "agent runs, or one run's files" },
@@ -657,8 +657,8 @@ async function listKeys(shell: Shell): Promise<void> {
   const workspace = here(shell);
   if (!shell.client.hasSession) {
     throw new CliError(
-      "Keys are owners only, and a key cannot list keys — that is what stops one minting\n" +
-        "another. Sign in first: auth login --email you@example.com",
+      "A key cannot list keys — that is what stops one minting another.\n" +
+        "Sign in first: auth login --email you@example.com",
     );
   }
 

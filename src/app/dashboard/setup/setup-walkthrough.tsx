@@ -131,7 +131,7 @@ export function SetupWalkthrough({
               .
             </>
           ) : (
-            <>Minting a key needs the owner role, so ask an owner of this workspace for one.</>
+            <>Minting a key needs edit rights; you are a viewer here, so ask an owner to promote you rather than for their key — a borrowed key credits your work to them.</>
           )}
         </>
       ),

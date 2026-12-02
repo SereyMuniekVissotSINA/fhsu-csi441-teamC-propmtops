@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { requireSessionPage } from "@/lib/authz";
+import { canMintKey, ownKeysOnly, requireSessionPage } from "@/lib/authz";
 import { initialsOf } from "@/lib/initials";
 import { prisma } from "@/lib/prisma";
 import {
@@ -78,7 +78,10 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
       select: { role: true, createdAt: true, user: { select: { id: true, name: true, email: true } } },
     }),
     prisma.apiKey.findMany({
-      where: { workspaceId },
+      // Owners see every key so they can revoke one belonging to a member who
+      // left; everyone else sees only their own. Scoped in the query, so
+      // another member's key never loads.
+      where: { workspaceId, ...ownKeysOnly(myRole, session.user.id) },
       orderBy: { createdAt: "desc" },
       select: {
         id: true, name: true, prefix: true, createdAt: true, lastUsedAt: true, revokedAt: true,
@@ -193,6 +196,17 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
   const filter = typeof memberFilter === "string" && names.has(memberFilter) ? memberFilter : null;
   const feed = mergeActivity(events, { actorId: filter, limit: FEED_LIMIT });
   const now = new Date();
+
+  // Who already holds a key of their own, so an owner adding members can see
+  // at a glance who still needs one. Keys are per-person — a member without one
+  // either cannot use the CLI or is borrowing somebody else's, and borrowing
+  // means their work is credited to that person.
+  //
+  // Only meaningful for owners: a non-owner's `keys` is just their own, which
+  // would make every other member look key-less.
+  const membersWithKey = new Set(
+    keys.filter((k) => !k.revokedAt).map((k) => k.createdById).filter(Boolean) as string[],
+  );
   const base = `/dashboard/team?workspace=${active.slug}`;
 
   return (
@@ -275,7 +289,15 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
                       <p className="truncate text-sm font-medium">{m.user.name ?? "Unnamed"}{m.user.id === session.user.id ? <span className="text-zinc-500"> (you)</span> : null}</p>
                       <p className="truncate text-xs text-zinc-400">{m.user.email}</p>
                     </div>
-                    {isOwner ? null : (
+                    {/* Owners get the key status instead of the role badge —
+                        the role is already shown by the controls below. */}
+                    {isOwner ? (
+                      m.role === "VIEWER" ? null : membersWithKey.has(m.user.id) ? (
+                        <span className="shrink-0 text-xs text-zinc-500">has own key</span>
+                      ) : (
+                        <span className="shrink-0 text-xs text-amber-400">no key yet</span>
+                      )
+                    ) : (
                       <span className="rounded border border-zinc-700 px-2 py-0.5 text-xs text-zinc-300">{roleLabel[m.role]}</span>
                     )}
                   </div>
@@ -291,18 +313,33 @@ export default async function TeamPage({ searchParams }: PageProps<"/dashboard/t
               <div className="mt-5 border-t border-zinc-800 pt-5">
                 <h3 className="mb-3 text-sm font-medium text-zinc-300">Add a teammate</h3>
                 <AddMemberForm workspaceId={workspaceId} />
+                {/* Said here rather than auto-minting on invite: a key is shown
+                    exactly once and only its hash is kept, so a key created for
+                    someone else would have to be handed over by you — giving you
+                    their credential and crediting their work to whoever made it. */}
+                <p className="mt-3 text-xs text-zinc-500">
+                  New editors mint their own key from this page once they sign in, so their
+                  prompts and runs are credited to them. You cannot create one for them — a key
+                  is shown only at creation.
+                </p>
               </div>
             ) : (
               <p className="mt-4 text-xs text-zinc-500">Only owners can add or remove members.</p>
             )}
           </section>
 
-          {/* Team keys — owners only */}
-          {isOwner ? (
+          {/* Keys — anyone who can write may hold their own. Writes made with
+              a key are credited to whoever created it, so a shared key makes
+              the whole team's history read as one person's. */}
+          {canMintKey(myRole) ? (
             <section className={panel} aria-labelledby="keys-heading">
-              <h2 id="keys-heading" className="text-lg font-medium">Team keys</h2>
+              <h2 id="keys-heading" className="text-lg font-medium">
+                {isOwner ? "Team keys" : "Your keys"}
+              </h2>
               <p className="mt-1 text-xs text-zinc-500">
                 Keys let the CLI, the MCP server, and your apps act in this workspace. A key is shown once when created.
+                {" "}Anything done with it is credited to you, so use your own rather than sharing one.
+                {isOwner ? " You see every member's keys; they see only their own." : ""}
               </p>
               {keys.length === 0 ? (
                 <p className="mt-4 text-sm text-zinc-400">No keys yet.</p>

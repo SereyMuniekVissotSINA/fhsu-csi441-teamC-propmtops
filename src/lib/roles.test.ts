@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { atLeast, canEdit, wouldOrphanWorkspace } from "./roles";
+import {
+  atLeast,
+  canEdit,
+  canManageAllKeys,
+  canMintKey,
+  KEY_ROLE,
+  ownKeysOnly,
+  wouldOrphanWorkspace,
+} from "./roles";
 
 test("role ranking is ordered, not just equality", () => {
   assert.equal(atLeast("OWNER", "VIEWER"), true);
@@ -49,4 +57,55 @@ test("promoting someone to owner is never orphaning", () => {
     { userId: "sam", role: "EDITOR" as const },
   ];
   assert.equal(wouldOrphanWorkspace(members, "sam", "OWNER"), false);
+});
+
+test("a key may only be minted by someone who already has what it carries", () => {
+  // The security property: issuing a credential must never grant authority the
+  // issuer lacks. A viewer minting an EDITOR-powered key would do exactly that.
+  assert.equal(canMintKey("VIEWER"), false);
+  assert.equal(canMintKey("EDITOR"), true);
+  assert.equal(canMintKey("OWNER"), true);
+
+  // Stated as a rule rather than a constant, so raising what a key can do also
+  // raises who may issue one instead of silently opening an escalation.
+  assert.equal(canMintKey(KEY_ROLE), true);
+  assert.equal(atLeast(KEY_ROLE, "EDITOR"), true);
+  assert.equal(atLeast("VIEWER", KEY_ROLE), false);
+});
+
+test("minting your own key is not the same as administering everyone's", () => {
+  // An editor holds a key but must not see or revoke a colleague's; an owner
+  // must, so a departed member's key can be retired.
+  assert.equal(canManageAllKeys("EDITOR"), false);
+  assert.equal(canManageAllKeys("VIEWER"), false);
+  assert.equal(canManageAllKeys("OWNER"), true);
+
+  // Every role that can administer keys can also hold one.
+  for (const role of ["VIEWER", "EDITOR", "OWNER"] as const) {
+    if (canManageAllKeys(role)) assert.equal(canMintKey(role), true, role);
+  }
+});
+
+test("key minting tracks edit rights, since both are about writing", () => {
+  for (const role of ["VIEWER", "EDITOR", "OWNER"] as const) {
+    assert.equal(canMintKey(role), canEdit(role), role);
+  }
+});
+
+test("a key query is narrowed to the caller unless they administer all keys", () => {
+  // An owner gets no extra clause, so the query returns the whole workspace.
+  assert.deepEqual(ownKeysOnly("OWNER", "alex"), {});
+
+  // Everyone else is pinned to their own rows. This is the clause that keeps a
+  // colleague's credential from being listed, and keeps a revoke aimed at one
+  // from matching anything.
+  assert.deepEqual(ownKeysOnly("EDITOR", "sam"), { createdById: "sam" });
+  assert.deepEqual(ownKeysOnly("VIEWER", "sam"), { createdById: "sam" });
+
+  // The clause must name the caller, never a constant or an empty string — an
+  // empty `createdById` would match the keys of nobody, and a missing one
+  // would match everybody.
+  const scope = ownKeysOnly("EDITOR", "sam");
+  assert.equal(scope.createdById, "sam");
+  assert.notEqual(scope.createdById, "");
 });

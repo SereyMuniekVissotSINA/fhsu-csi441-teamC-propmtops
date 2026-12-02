@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FileText, Layers } from "lucide-react";
 
-import { canEdit, requireSessionPage } from "@/lib/authz";
+import { canEdit, canMintKey, requireSessionPage } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { workspaceKind } from "@/lib/team-activity";
 import { cn } from "@/lib/utils";
@@ -273,9 +273,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             </div>
           </div>
 
-          {/* Keys are gated on OWNER rather than `canEdit` — an editor can
-              write prompts but cannot hand out workspace credentials. */}
-          {role === "OWNER" ? (
+          {/* Gated on `canMintKey`, which is EDITOR: a key carries exactly the
+              authority of whoever issued it, and writes made with it are
+              attributed to them — so each member holds their own rather than
+              sharing the owner's. Viewers, who cannot write, get nothing to
+              mint. The action re-checks this. */}
+          {canMintKey(role) ? (
             <div className={surface}>
               <div className={paneHeader}>
                 <h2 className={sectionLabel}>API key</h2>

@@ -13,6 +13,8 @@ import {
   snapshotSlug,
 } from "@/lib/agent-runs";
 import { composePrompt, variableNames } from "@/lib/prompts-core";
+import { canMintKey } from "@/lib/roles";
+import type { WorkspaceRole } from "@/generated/prisma/enums";
 
 import { CliError, createClient, type Client } from "./client";
 import { ask, confirm } from "./confirm";
@@ -111,7 +113,7 @@ Authentication
   auth status                   Show where the CLI points and what it holds
   auth logout                   Forget the stored key and session
 
-API keys (workspace owners, after \`auth login --email\`)
+API keys (editors and owners, after \`auth login --email\`)
   keys                          List the workspace's keys
   keys create [--name laptop]   Mint a key and print it once  (--save stores it)
   keys revoke <prefix|name>     Revoke a key, keeping it on the record
@@ -432,9 +434,12 @@ async function keys(args: string[], options: Options): Promise<number> {
  * a workspace the caller merely edits is not a candidate — offering it would
  * only produce a 403 one call later.
  */
-async function ownedWorkspace(client: Client, options: Options) {
+async function keyWorkspace(client: Client, options: Options) {
   const me = await client.sessionRequest<WhoAmI>("/api/me");
-  const owned = me.workspaces.filter((entry) => entry.role === "OWNER");
+  // Keys are per-person, so any role that can write can hold one. `canMintKey`
+  // is the same rule the server enforces; the cast is safe because an
+  // unrecognised role simply fails the comparison.
+  const usable = me.workspaces.filter((entry) => canMintKey(entry.role as WorkspaceRole));
 
   if (options.workspace) {
     const chosen = me.workspaces.find(
@@ -442,28 +447,31 @@ async function ownedWorkspace(client: Client, options: Options) {
         entry.workspace.slug === options.workspace || entry.workspace.id === options.workspace,
     );
     if (!chosen) throw new CliError(`No workspace "${options.workspace}" that you can reach.`);
-    if (chosen.role !== "OWNER") {
+    if (!canMintKey(chosen.role as WorkspaceRole)) {
       throw new CliError(
-        `You are ${chosen.role.toLowerCase()} in ${chosen.workspace.slug}; keys are owners only.`,
+        `You are ${chosen.role.toLowerCase()} in ${chosen.workspace.slug}, which cannot hold a key.\n` +
+          "A key can write, so it needs edit rights. Ask an owner to promote you.",
       );
     }
     return chosen.workspace;
   }
 
-  if (owned.length === 0) {
-    throw new CliError("You do not own a workspace, so there are no keys to manage.");
+  if (usable.length === 0) {
+    throw new CliError(
+      "You are not an editor or owner of any workspace, so there are no keys to manage.",
+    );
   }
   // Picking one of several silently would list or revoke keys in a workspace
   // the user was not thinking about.
-  if (owned.length > 1) {
-    const slugs = owned.map((entry) => entry.workspace.slug).join(", ");
-    throw new CliError(`You own several workspaces. Pass --workspace <${slugs}>.`);
+  if (usable.length > 1) {
+    const slugs = usable.map((entry) => entry.workspace.slug).join(", ");
+    throw new CliError(`You can hold keys in several workspaces. Pass --workspace <${slugs}>.`);
   }
-  return owned[0].workspace;
+  return usable[0].workspace;
 }
 
 async function keysList(client: Client, options: Options): Promise<number> {
-  const workspace = await ownedWorkspace(client, options);
+  const workspace = await keyWorkspace(client, options);
   const list = await client.sessionRequest<KeyRecord[]>(`/api/workspaces/${workspace.id}/keys`);
   if (options.json) return print(list);
   if (list.length === 0) {
@@ -492,7 +500,7 @@ async function keysList(client: Client, options: Options): Promise<number> {
 }
 
 async function keysCreate(client: Client, options: Options): Promise<number> {
-  const workspace = await ownedWorkspace(client, options);
+  const workspace = await keyWorkspace(client, options);
   // A name is required by the API; defaulting to the machine means a key can be
   // traced back to where it is installed without the user inventing a label.
   const name = (options.name ?? `cli on ${hostname()}`).slice(0, 60);
@@ -524,7 +532,7 @@ async function keysRevoke(
   options: Options,
 ): Promise<number> {
   if (!needle) throw new CliError("Which key? Pass its prefix, name, or id.");
-  const workspace = await ownedWorkspace(client, options);
+  const workspace = await keyWorkspace(client, options);
   const list = await client.sessionRequest<KeyRecord[]>(`/api/workspaces/${workspace.id}/keys`);
 
   const match = matchKey(list, needle);

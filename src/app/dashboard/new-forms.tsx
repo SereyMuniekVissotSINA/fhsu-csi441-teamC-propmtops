@@ -31,7 +31,7 @@ export function NewWorkspaceForm() {
         <p role="status" className="text-sm text-emerald-400">
           Workspace “{state.name}” created. Its team key is ready.
         </p>
-        <Revealed value={key} onDismiss={() => setDismissed(key)} title="Team key">
+        <Revealed value={key} onDismiss={() => setDismissed(key)} appUrl={state.url} title="Team key">
           <Link className={action} href={`/dashboard?workspace=${state.slug}`}>
             Open workspace
           </Link>

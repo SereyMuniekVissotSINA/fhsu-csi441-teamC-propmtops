@@ -10,6 +10,7 @@ import { loadConfig, maskKey, updateConfig } from "@/cli/config";
 import { generateApiKey } from "@/lib/api-keys";
 import { appUrl } from "@/lib/app-url";
 import { AuthzError, requireMember, requireSession } from "@/lib/authz";
+import { KEY_ROLE } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import {
   createApiKeySchema,
@@ -36,6 +37,8 @@ export type WorkspaceCreatedState = FormState & {
   key?: string;
   slug?: string;
   name?: string;
+  /** This app's own address, so the reveal panel can name the right host. */
+  url?: string;
 };
 
 /**
@@ -71,7 +74,7 @@ export async function createWorkspaceAction(
     });
 
     revalidatePath("/dashboard");
-    return { success: true, key, slug: workspace.slug, name: workspace.name };
+    return { success: true, key, slug: workspace.slug, name: workspace.name, url: await appUrl() };
   } catch (error) {
     return { error: messageOf(error) };
   }
@@ -189,7 +192,7 @@ export async function connectThisMachineAction(
 
   try {
     // Same bar as minting any key: a key carries its creator's authority.
-    const { session } = await requireMember(workspaceId, "OWNER");
+    const { session } = await requireMember(workspaceId, KEY_ROLE);
 
     const workspace = await prisma.workspace.findUnique({
       where: { id: workspaceId },
@@ -500,9 +503,13 @@ export type ApiKeyState = FormState & { key?: string; prefix?: string; url?: str
 /**
  * Mint a workspace API key for the `pops` CLI and the MCP server.
  *
- * OWNER is the bar, matching `POST /api/workspaces/[id]/keys` — a key carries
- * its creator's authority, so an editor cannot mint one even by posting the
- * form directly.
+ * `KEY_ROLE` is the bar, matching `POST /api/workspaces/[id]/keys`: a key
+ * carries its creator's authority, so issuing one needs exactly that authority
+ * and no more. A viewer is refused even by posting the form directly.
+ *
+ * Deliberately not OWNER. Writes made with a key are attributed to its creator,
+ * so an owner-only gate forced members to share one key and made the whole
+ * team's history read as the owner's.
  *
  * The plaintext is returned in the state because `generateApiKey` keeps only a
  * sha256: this is the single moment it can be shown. For the same reason there
@@ -522,7 +529,7 @@ export async function createApiKeyAction(
   }
 
   try {
-    const { session } = await requireMember(workspaceId, "OWNER");
+    const { session } = await requireMember(workspaceId, KEY_ROLE);
     const { key, hashedKey, prefix } = generateApiKey();
 
     await prisma.apiKey.create({

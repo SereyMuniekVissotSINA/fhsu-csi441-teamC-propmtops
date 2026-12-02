@@ -5,10 +5,26 @@ import type { Session } from "next-auth";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
-import { atLeast, canEdit, wouldOrphanWorkspace } from "@/lib/roles";
+import {
+  atLeast,
+  canEdit,
+  canManageAllKeys,
+  canMintKey,
+  KEY_ROLE,
+  ownKeysOnly,
+  wouldOrphanWorkspace,
+} from "@/lib/roles";
 
 // Re-exported so callers have one import for authorization concerns.
-export { atLeast, canEdit, wouldOrphanWorkspace };
+export {
+  atLeast,
+  canEdit,
+  canManageAllKeys,
+  canMintKey,
+  KEY_ROLE,
+  ownKeysOnly,
+  wouldOrphanWorkspace,
+};
 
 // The one place workspace role rules live. Routes and pages call these instead
 // of re-deriving "is this person allowed to..." each time.

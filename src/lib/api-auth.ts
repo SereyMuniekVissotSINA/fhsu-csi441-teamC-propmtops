@@ -2,6 +2,7 @@ import type { WorkspaceRole } from "@/generated/prisma/enums";
 import { KEY_PREFIX, hashKey, verifyApiKey } from "@/lib/api-keys";
 import { AuthzError, atLeast, requireMember, requireSession } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { KEY_ROLE } from "@/lib/roles";
 
 // Who is calling an API route.
 //
@@ -16,6 +17,11 @@ import { prisma } from "@/lib/prisma";
 // it can never manage members or mint more keys. Those routes still call
 // `requireMember`, which needs a session, so a key presenting itself there gets
 // 401 and no path to privilege escalation.
+//
+// Writes are attributed to the key's creator, which is why minting is
+// per-person rather than owner-only: a key shared between members makes all of
+// their history read as one person's. `canMintKey` in src/lib/roles.ts holds
+// that rule.
 
 export type Caller =
   | { kind: "session"; userId: string }
@@ -23,8 +29,9 @@ export type Caller =
   // minted before that was recorded.
   | { kind: "key"; keyId: string; workspaceId: string; userId: string | null };
 
-/** The key's role in its own workspace. Read and write, never administration. */
-const KEY_ROLE: WorkspaceRole = "EDITOR";
+// `KEY_ROLE` — read and write, never administration — is defined in
+// `src/lib/roles.ts` alongside `canMintKey`, which gates issuing a key on
+// already holding that same authority.
 
 /**
  * True when the request carries a bearer key rather than a cookie.
