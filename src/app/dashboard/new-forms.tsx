@@ -6,7 +6,7 @@ import { useActionState, useState } from "react";
 import { action, field, primary } from "@/lib/ui";
 
 import {
-  createPromptAction,
+  createPersonalWorkspaceAction,
   createWorkspaceAction,
   type FormState,
   type WorkspaceCreatedState,
@@ -65,49 +65,34 @@ export function NewWorkspaceForm() {
   );
 }
 
-export function NewPromptForm({ workspaceId }: { workspaceId: string }) {
+/**
+ * Create a personal workspace. Success redirects to it, so there is no
+ * success state to render here — only errors come back.
+ */
+export function NewPersonalWorkspaceForm() {
   const [state, formAction, pending] = useActionState<FormState, FormData>(
-    createPromptAction,
+    createPersonalWorkspaceAction,
     {},
   );
 
   return (
-    <form action={formAction} className="space-y-3">
-      <input type="hidden" name="workspaceId" value={workspaceId} />
-
+    <form action={formAction} className="flex flex-col gap-2 sm:flex-row">
       <input
         className={field}
-        name="title"
+        name="name"
         required
-        maxLength={120}
-        placeholder="Prompt title"
-        aria-label="Prompt title"
+        maxLength={60}
+        placeholder="New personal workspace name"
+        aria-label="New personal workspace name"
       />
-
-      <textarea
-        className={`${field} min-h-28 font-mono`}
-        name="body"
-        required
-        placeholder="Write your prompt. Use {{variables}} for the parts that change."
-        aria-label="Prompt body"
-      />
-
-      <input
-        className={field}
-        name="tags"
-        placeholder="Tags, comma separated"
-        aria-label="Tags"
-      />
-
+      <button className={primary} type="submit" disabled={pending}>
+        {pending ? "Creating…" : "Create"}
+      </button>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="text-sm text-red-400 sm:self-center">
           {state.error}
         </p>
       ) : null}
-
-      <button className={primary} type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Create prompt"}
-      </button>
     </form>
   );
 }

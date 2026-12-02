@@ -42,8 +42,9 @@ export async function POST(request: Request) {
               create: {
                 name: `${name}'s workspace`,
                 slug: `workspace-${randomUUID()}`,
-                // The one place a personal workspace is made. Everything
-                // else — the dashboard form, the CLI — makes team ones.
+                // Every account starts with one. More can be made from the
+                // dashboard's "New personal workspace" form; the CLI and the
+                // team form make team ones.
                 isPersonal: true,
               },
             },

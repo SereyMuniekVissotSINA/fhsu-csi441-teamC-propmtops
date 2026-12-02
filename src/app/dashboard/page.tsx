@@ -1,21 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileText, Layers } from "lucide-react";
+import { Layers } from "lucide-react";
 
-import { canEdit, canMintKey, requireSessionPage } from "@/lib/authz";
+import { canMintKey, requireSessionPage } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { workspaceKind } from "@/lib/team-activity";
-import { cn } from "@/lib/utils";
 import {
   container,
   emptyIcon,
   emptyState,
-  entityHeader,
-  entityIcon,
-  entityTitle,
   paneHeader,
-  pill,
   sectionLabel,
   surface,
   tabBar,
@@ -25,22 +20,17 @@ import {
 
 import { DeleteWorkspace } from "./delete-workspace";
 import { ConnectThisMachine, GenerateApiKey } from "./generate-api-key";
-import { NewPromptForm, NewWorkspaceForm } from "./new-forms";
+import { NewPersonalWorkspaceForm, NewWorkspaceForm } from "./new-forms";
+import { RunsBoard, loadRuns, runsView } from "./runs/runs-board";
 
 export const metadata: Metadata = {
   title: "Dashboard | PromptOps",
 };
 
-function tagList(tags: string) {
-  return tags
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-}
-
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const session = await requireSessionPage("/dashboard");
-  const { workspace: requested } = await searchParams;
+  const params = await searchParams;
+  const requested = params.workspace;
 
   // A new account is sent through the setup guide once. Checked here rather
   // than in the layout on purpose: a layout-level redirect would also catch
@@ -107,20 +97,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     { label: "Team", list: team, current: !activeIsPersonal },
   ].filter((tab) => tab.list.length > 0);
 
-  const prompts = await prisma.prompt.findMany({
-    where: { workspaceId: active.id },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      author: { select: { name: true } },
-      versions: { orderBy: { createdAt: "desc" }, take: 1 },
-      _count: { select: { versions: true } },
-    },
-  });
+  const view = runsView(params);
+  const runs = await loadRuns(active.id, view);
 
   return (
     <main className={`${container} py-8`}>
       {/* Which workspace, before what is in it: the switcher is the outermost
-          choice on this page, so it sits above the title it changes.
+          choice on this page, so it sits above everything it changes.
 
           Two levels — kind, then which one of that kind. A tab is a link to
           the first workspace in its group rather than a filter, so every tab
@@ -142,124 +125,54 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </nav>
       ) : null}
 
-      {/* The second level only earns its row when the active tab holds more
-          than one workspace — with a single personal workspace there is
-          nothing to choose between. */}
-      {group.length > 1 ? (
-        <nav aria-label="Workspaces" className={`${tabBar} mb-5`}>
-          {group.map((workspace) => (
-            <Link
-              key={workspace.id}
-              href={`/dashboard?workspace=${workspace.slug}`}
-              aria-current={workspace.id === active.id ? "page" : undefined}
-              className={workspace.id === active.id ? tabItemActive : tabItem}
-            >
-              {workspace.name}
-              <span className="text-xs text-zinc-500">
-                {workspaceKind(workspace.isPersonal, workspace._count.members)}
-              </span>
-            </Link>
-          ))}
-        </nav>
-      ) : null}
-
-      <header className={`${entityHeader} mb-8`}>
-        <div className={entityIcon}>
-          <Layers size={18} aria-hidden="true" />
-        </div>
-        <h1 className={entityTitle}>{active.name}</h1>
-
-        {/* Facts about what you are looking at, not controls: a count and the
-            authority you hold over it. */}
-        <span className={pill}>
-          {active._count.prompts} prompt{active._count.prompts === 1 ? "" : "s"}
-        </span>
-        <span className={pill}>you are {role.toLowerCase()}</span>
-        <span className={pill}>{workspaceKind(active.isPersonal, active._count.members)}</span>
-        <Link className={cn(pill, "text-emerald-400 hover:border-emerald-800 hover:text-emerald-300")} href={`/dashboard/team?workspace=${active.slug}`}>
-          Team &amp; activity
-        </Link>
-        <Link className={cn(pill, "text-emerald-400 hover:border-emerald-800 hover:text-emerald-300")} href={`/dashboard/analytics?workspace=${active.slug}`}>
-          Token analytics
-        </Link>
-      </header>
+      {/* Always shown, even for a single workspace: with no title row on this
+          page, this is where you read which workspace you are in. The h1 keeps
+          that for screen readers, which skip a nav's look of "selected". */}
+      <h1 className="sr-only">{active.name}</h1>
+      <nav aria-label="Workspaces" className={`${tabBar} mb-6`}>
+        {group.map((workspace) => (
+          <Link
+            key={workspace.id}
+            href={`/dashboard?workspace=${workspace.slug}`}
+            aria-current={workspace.id === active.id ? "page" : undefined}
+            className={workspace.id === active.id ? tabItemActive : tabItem}
+          >
+            {workspace.name}
+            <span className="text-xs text-zinc-500">
+              {workspaceKind(workspace.isPersonal, workspace._count.members)}
+            </span>
+          </Link>
+        ))}
+      </nav>
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
-        {/* One surface with divided rows rather than a stack of separate
-            cards: the prompts are a list, and a list should read as one. */}
-        <section className={surface}>
-          <div className={paneHeader}>
-            <h2 className={sectionLabel}>Prompts</h2>
-            <span className="font-mono text-xs text-zinc-600">{prompts.length}</span>
-          </div>
-
-          {prompts.length === 0 ? (
-            <div className={emptyState}>
-              <div className={emptyIcon}>
-                <FileText size={18} aria-hidden="true" />
-              </div>
-              <p className="text-sm text-zinc-300">No prompts yet</p>
-              <p className="text-sm text-zinc-500">
-                {canEdit(role)
-                  ? "Write the first one using the form beside this list."
-                  : "Ask an editor to add one."}
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-zinc-800/60">
-              {prompts.map((prompt) => (
-                <li key={prompt.id}>
-                  <Link
-                    href={`/dashboard/prompts/${prompt.id}`}
-                    className="block px-4 py-3.5 transition hover:bg-zinc-900/40"
-                  >
-                    <div className="flex items-baseline gap-3">
-                      <h3 className="min-w-0 truncate font-medium">{prompt.title}</h3>
-                      {/* The version count is the one number that matters at a
-                          glance, so it keeps a fixed place at the row's end. */}
-                      <span className="ml-auto shrink-0 font-mono text-xs text-emerald-400">
-                        v{prompt._count.versions}
-                      </span>
-                    </div>
-
-                    <p className="mt-1.5 line-clamp-2 font-mono text-xs leading-5 text-zinc-500">
-                      {prompt.versions[0]?.body}
-                    </p>
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      {tagList(prompt.versions[0]?.tags ?? "").map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-md border border-zinc-800 px-2 py-0.5 text-xs text-zinc-400"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                      <span className="ml-auto text-xs text-zinc-600">
-                        {prompt.author.name ?? "Unknown"} ·{" "}
-                        {prompt.updatedAt.toISOString().slice(0, 10)}
-                      </span>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {/* The same snapshot-by-snapshot log as /dashboard/runs, so the
+            dashboard is where a run is first seen. Filter links point back at
+            this page so narrowing to one snapshot does not navigate away. */}
+        <RunsBoard
+          workspaceName={active.name}
+          role={role}
+          view={view}
+          data={runs}
+          base={`/dashboard?workspace=${active.slug}`}
+        />
 
         <aside className="space-y-4">
-          {/* Viewers can read everything and change nothing, so the editing
-              affordances are not rendered for them at all. */}
-          {canEdit(role) ? (
-            <div className={surface}>
-              <div className={paneHeader}>
-                <h2 className={sectionLabel}>New prompt</h2>
-              </div>
-              <div className="p-4">
-                <NewPromptForm workspaceId={active.id} />
-              </div>
+          {/* Prompts live in Library & graph and are written from the CLI and
+              MCP server, so the sidebar leads with making a workspace. Not gated on
+              `role`: it creates a new workspace the caller owns, so their role
+              in the one being viewed is irrelevant. */}
+          <div className={surface}>
+            <div className={paneHeader}>
+              <h2 className={sectionLabel}>New personal workspace</h2>
             </div>
-          ) : null}
+            <div className="p-4">
+              <p className="mb-3 text-xs text-zinc-500">
+                Private to you. Mint a key here afterwards to reach it from the CLI.
+              </p>
+              <NewPersonalWorkspaceForm />
+            </div>
+          </div>
 
           <div className={surface}>
             <div className={paneHeader}>

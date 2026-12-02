@@ -8,10 +8,10 @@ import { isCurrentSurface } from "./nav";
 const SURFACES = [
   "/dashboard",
   "/dashboard/explorer",
-  "/dashboard/runs",
   "/dashboard/team",
   "/dashboard/analytics",
   "/dashboard/connect",
+  "/dashboard/docs",
   "/dashboard/setup",
 ];
 
@@ -30,7 +30,7 @@ test("the overview is current only on the overview itself", () => {
 });
 
 test("a surface stays current while reading one of its children", () => {
-  assert.deepEqual(currentFor("/dashboard/runs/abc123"), ["/dashboard/runs"]);
+  assert.deepEqual(currentFor("/dashboard/explorer/abc123"), ["/dashboard/explorer"]);
   assert.deepEqual(currentFor("/dashboard/team"), ["/dashboard/team"]);
 });
 
@@ -38,11 +38,10 @@ test("exactly one surface is ever current", () => {
   for (const pathname of [
     "/dashboard",
     "/dashboard/explorer",
-    "/dashboard/runs",
-    "/dashboard/runs/abc123",
     "/dashboard/team",
     "/dashboard/analytics",
     "/dashboard/connect",
+    "/dashboard/docs",
     "/dashboard/setup",
   ]) {
     assert.equal(currentFor(pathname).length, 1, `${pathname} should match one surface`);
@@ -54,6 +53,9 @@ test("a page with no surface of its own marks none, rather than guessing", () =>
   // surface in the bar. Lighting up a neighbour would be a lie.
   assert.deepEqual(currentFor("/dashboard/prompts/abc123"), []);
   assert.deepEqual(currentFor("/dashboard/profile"), []);
+  // Runs are reached from the overview's card rather than a tab of their own.
+  assert.deepEqual(currentFor("/dashboard/runs"), []);
+  assert.deepEqual(currentFor("/dashboard/runs/abc123"), []);
 });
 
 test("a prompt's own analytics does not light up token analytics", () => {

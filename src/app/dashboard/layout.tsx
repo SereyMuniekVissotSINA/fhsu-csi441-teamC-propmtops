@@ -22,10 +22,9 @@ const surfaces: Surface[] = [
   // other surface is reached from, and nothing in it ever read as current.
   { href: "/dashboard", label: "Dashboard" },
   { href: "/dashboard/explorer", label: "Library & graph" },
-  // Runs are their own page rather than part of a workspace's prompt listing:
-  // they belong to the project on someone's disk, not to a prompt. Linked here
-  // because `pops push` is otherwise the only way to find out the page exists.
-  { href: "/dashboard/runs", label: "Agent runs" },
+  // No "Agent runs" entry: the dashboard shows the latest runs in a card that
+  // links to the full log at /dashboard/runs, so a tab here would be a second
+  // door to the same room.
   // Members, team keys, and what everyone has been doing.
   { href: "/dashboard/team", label: "Team" },
   // Tokens per day, AI provider, model, and member across the workspace.
@@ -33,6 +32,10 @@ const surfaces: Surface[] = [
   // The editor setup guide needs an account (a workspace and an API key), so it
   // lives here rather than on the public landing page.
   { href: "/dashboard/connect", label: "How to connect" },
+  // Beside Connect because both are help rather than work, and the two divide
+  // cleanly: Connect is the steps for wiring a client, Docs is the reference
+  // you come back to — what each page does, the rules, every command.
+  { href: "/dashboard/docs", label: "Docs" },
   // Last, because it is where a new account starts rather than where anyone
   // works. `/dashboard` sends a new user here once; after that this link is the
   // only way back, which is why it stays in the bar rather than disappearing

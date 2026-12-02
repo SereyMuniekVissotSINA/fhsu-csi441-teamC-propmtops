@@ -14,7 +14,6 @@ import { KEY_ROLE } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import {
   createApiKeySchema,
-  createPromptSchema,
   createWorkspaceSchema,
   deleteWorkspaceSchema,
   updatePromptSchema,
@@ -235,42 +234,46 @@ export async function connectThisMachineAction(
   }
 }
 
-export async function createPromptAction(
+/**
+ * Create another personal workspace, owned by the caller alone.
+ *
+ * Unlike `createWorkspaceAction` no key is minted with it: a personal
+ * workspace is private scratch space, the same shape registration makes, and
+ * its owner can mint their own key from the dashboard when they want the CLI
+ * pointed at it. Session-only via `requireSession`, so an API key cannot use
+ * this to create workspaces.
+ */
+export async function createPersonalWorkspaceAction(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const parsed = createPromptSchema.safeParse({
-    workspaceId: formData.get("workspaceId"),
-    title: formData.get("title"),
-    body: formData.get("body"),
-    tags: formData.get("tags") ?? "",
-  });
+  const parsed = createWorkspaceSchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+    return { error: parsed.error.issues[0]?.message ?? "Enter a workspace name." };
   }
 
-  let promptId: string;
+  let slug: string;
   try {
-    const { workspaceId, title, body, tags } = parsed.data;
-    const { session } = await requireMember(workspaceId, "EDITOR");
-
-    const prompt = await prisma.prompt.create({
+    const session = await requireSession();
+    const workspace = await prisma.workspace.create({
       data: {
-        workspaceId,
-        authorId: session.user.id,
-        title,
-        versions: {
-          create: { title, body, tags, note: "Initial version", authorId: session.user.id },
-        },
+        name: parsed.data.name,
+        slug: await uniqueSlug(parsed.data.name),
+        isPersonal: true,
+        members: { create: { userId: session.user.id, role: "OWNER" } },
       },
+      select: { slug: true },
     });
-    promptId = prompt.id;
+    slug = workspace.slug;
   } catch (error) {
     return { error: messageOf(error) };
   }
 
+  // Outside the try: `redirect` signals itself by throwing. Landing on the new
+  // workspace also moves the dashboard onto the Personal tab, since the tab
+  // follows the active workspace.
   revalidatePath("/dashboard");
-  redirect(`/dashboard/prompts/${promptId}`);
+  redirect(`/dashboard?workspace=${slug}`);
 }
 
 export async function savePromptAction(
@@ -413,6 +416,8 @@ export async function requestRestoreAction(
 
   revalidatePath(`/dashboard/runs/${id}`);
   revalidatePath("/dashboard/runs");
+  // The dashboard shows the same log, so it goes stale with this page.
+  revalidatePath("/dashboard");
   return {};
 }
 
@@ -449,6 +454,8 @@ export async function archiveSnapshotAction(
   }
 
   revalidatePath("/dashboard/runs");
+  // The dashboard shows the same log, so it goes stale with this page.
+  revalidatePath("/dashboard");
   return {};
 }
 
@@ -489,6 +496,8 @@ export async function deleteSnapshotAction(
   }
 
   revalidatePath("/dashboard/runs");
+  // The dashboard shows the same log, so it goes stale with this page.
+  revalidatePath("/dashboard");
   return {};
 }
 
