@@ -64,7 +64,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${appSans.variable} ${appSerif.variable} h-full antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+        {/* Also `suppressHydrationWarning`: the browser runs this script before
+            React hydrates, and React then reports the executed inline script's
+            contents as a server/client mismatch on every page load. */}
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>
