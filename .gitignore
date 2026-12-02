@@ -53,6 +53,8 @@ next-env.d.ts
 *.db
 *.db-journal
 
+/docs/
+
 /Documents/
 
 /SESSION_RECAP.md
