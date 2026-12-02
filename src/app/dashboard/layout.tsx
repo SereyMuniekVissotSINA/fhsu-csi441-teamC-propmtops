@@ -21,7 +21,9 @@ const surfaces: Surface[] = [
   // signpost: without this entry the bar offered no way back to the page every
   // other surface is reached from, and nothing in it ever read as current.
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/dashboard/explorer", label: "Library & graph" },
+  // No "Library & graph" entry. The page still exists at /dashboard/explorer —
+  // cross-prompt search and the relationship graph live nowhere else — but it
+  // earns its place from a link in context rather than a permanent tab.
   // No "Agent runs" entry: the dashboard shows the latest runs in a card that
   // links to the full log at /dashboard/runs, so a tab here would be a second
   // door to the same room.

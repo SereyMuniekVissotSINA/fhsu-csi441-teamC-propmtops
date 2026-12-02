@@ -7,7 +7,6 @@ import { isCurrentSurface } from "./nav";
 // `src/app/dashboard/layout.tsx`.
 const SURFACES = [
   "/dashboard",
-  "/dashboard/explorer",
   "/dashboard/team",
   "/dashboard/analytics",
   "/dashboard/connect",
@@ -30,14 +29,17 @@ test("the overview is current only on the overview itself", () => {
 });
 
 test("a surface stays current while reading one of its children", () => {
-  assert.deepEqual(currentFor("/dashboard/explorer/abc123"), ["/dashboard/explorer"]);
+  // Every surface in the bar is currently a leaf, so this asserts the rule
+  // directly: a child path keeps its parent lit. Without it, adding a nested
+  // route under any tab would silently stop highlighting that tab.
+  assert.equal(isCurrentSurface("/dashboard/team/abc123", "/dashboard/team"), true);
+  assert.equal(isCurrentSurface("/dashboard/docs/cli", "/dashboard/docs"), true);
   assert.deepEqual(currentFor("/dashboard/team"), ["/dashboard/team"]);
 });
 
 test("exactly one surface is ever current", () => {
   for (const pathname of [
     "/dashboard",
-    "/dashboard/explorer",
     "/dashboard/team",
     "/dashboard/analytics",
     "/dashboard/connect",
@@ -49,10 +51,11 @@ test("exactly one surface is ever current", () => {
 });
 
 test("a page with no surface of its own marks none, rather than guessing", () => {
-  // Prompts are reached from the library and the overview, but they are not a
-  // surface in the bar. Lighting up a neighbour would be a lie.
+  // Prompts and the library are reached by link rather than a tab. Lighting up
+  // a neighbour would be a lie.
   assert.deepEqual(currentFor("/dashboard/prompts/abc123"), []);
   assert.deepEqual(currentFor("/dashboard/profile"), []);
+  assert.deepEqual(currentFor("/dashboard/explorer"), []);
   // Runs are reached from the overview's card rather than a tab of their own.
   assert.deepEqual(currentFor("/dashboard/runs"), []);
   assert.deepEqual(currentFor("/dashboard/runs/abc123"), []);
