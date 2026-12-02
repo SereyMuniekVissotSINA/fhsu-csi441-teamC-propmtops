@@ -98,10 +98,6 @@ const SECTIONS = [
   ["help", "Troubleshooting"],
 ] as const;
 
-function stripTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, "");
-}
-
 // --- Small building blocks ----------------------------------------------------
 
 const controlLabel = "mb-2 block text-[0.75rem] font-medium tracking-[0.08em] text-zinc-500 uppercase";
@@ -245,7 +241,8 @@ export function SetupGuide({
   const os = PLATFORMS[platform];
   const chosen = AGENTS[agent];
   const key = apiKey.trim() || "pops_your_key_here";
-  const site = stripTrailingSlash(appUrl);
+  // Already without a trailing slash: `publicAppUrl()` normalises it.
+  const site = appUrl;
   const mcpUrl = `${site}/api/mcp`;
   // Double quotes would end the shell string the task is placed in.
   const ask = (task.trim() || "Add an ingredients section to the homepage").replace(/"/g, "'");
