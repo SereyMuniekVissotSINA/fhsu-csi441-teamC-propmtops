@@ -2,10 +2,12 @@ import Link from "next/link";
 
 import { auth } from "@/auth";
 import { AccountMenu } from "@/components/account-menu";
+import { NavTabs } from "@/components/nav-tabs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BackendUnavailable } from "@/components/backend-unavailable";
 import { isAuthReady } from "@/lib/backend-status";
-import { action, container, page, tabBar, tabItem } from "@/lib/ui";
+import type { Surface } from "@/lib/nav";
+import { action, container, page } from "@/lib/ui";
 
 import { signOutAction } from "./actions";
 
@@ -13,7 +15,12 @@ import { signOutAction } from "./actions";
 // prompt, see how they relate, see what agents did with them, who on the team
 // did what, see what it cost. Listed once here so the bar and any future
 // command palette agree.
-const surfaces = [
+const surfaces: Surface[] = [
+  // The overview, and the workspace switcher that lives on it. The wordmark to
+  // the left also points here, but a logo is a convention rather than a
+  // signpost: without this entry the bar offered no way back to the page every
+  // other surface is reached from, and nothing in it ever read as current.
+  { href: "/dashboard", label: "Dashboard" },
   { href: "/dashboard/explorer", label: "Library & graph" },
   // Runs are their own page rather than part of a workspace's prompt listing:
   // they belong to the project on someone's disk, not to a prompt. Linked here
@@ -46,21 +53,21 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
       {/* Sticky, so the surface switcher stays reachable down a long run log.
           Blurred rather than opaque to keep the page colour showing through. */}
       <nav className="sticky top-0 z-20 border-b border-zinc-800/70 bg-zinc-950/85 backdrop-blur">
-        <div className={`${container} flex h-16 items-center gap-7`}>
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
+        <div className={`${container} flex h-16 items-center gap-5`}>
+          <Link
+            href="/dashboard"
+            aria-label="Prompt Ops dashboard"
+            className="flex shrink-0 items-center gap-2.5"
+          >
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500 font-mono text-xs font-bold text-black">
               &gt;_
             </div>
-            <span className="font-semibold tracking-tight">PromptOps</span>
+            {/* The wordmark is the first thing to give up its width when the
+                bar gets tight — the surface links are what people came for. */}
+            <span className="hidden font-semibold tracking-tight sm:inline">PromptOps</span>
           </Link>
 
-          <div className={tabBar}>
-            {surfaces.map((surface) => (
-              <Link key={surface.href} href={surface.href} className={tabItem}>
-                {surface.label}
-              </Link>
-            ))}
-          </div>
+          <NavTabs surfaces={surfaces} />
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <ThemeToggle />
