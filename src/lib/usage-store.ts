@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from "../generated/prisma/client";
+import type { WorkspaceRole } from "../generated/prisma/enums";
 import { hashKey } from "./api-keys";
+import { canEdit, effectiveKeyRole } from "./roles";
 import { normalizeUsage, sameUsage, UsageError, type AnalyticsFilters, type UsageGroup } from "./usage";
 
 export function usageCredential(authorization: string | null) {
@@ -13,11 +15,27 @@ export async function recordUsage(db: PrismaClient, hashedKey: string, input: un
   return db.$transaction(async tx => {
     // Revocation updates this same row. Locking makes authorization and insert
     // one transaction: revocation either wins first, or waits for this receipt.
-    const keys = await tx.$queryRaw<{ id: string; workspaceId: string }[]>`
-      SELECT "id", "workspaceId" FROM "ApiKey"
-      WHERE "hashedKey" = ${hashedKey} AND "revokedAt" IS NULL FOR UPDATE`;
+    //
+    // The creator's current membership comes back with the key, so the same
+    // rule as every other API route applies here (`effectiveKeyRole`): a key
+    // whose creator left the workspace is dead, and one whose creator is now a
+    // VIEWER cannot write usage.
+    const keys = await tx.$queryRaw<
+      { id: string; workspaceId: string; createdById: string | null; role: WorkspaceRole | null }[]
+    >`
+      SELECT k."id", k."workspaceId", k."createdById", m."role"
+      FROM "ApiKey" k
+      LEFT JOIN "Membership" m
+        ON m."userId" = k."createdById" AND m."workspaceId" = k."workspaceId"
+      WHERE k."hashedKey" = ${hashedKey} AND k."revokedAt" IS NULL
+      FOR UPDATE OF k`;
     const key = keys[0];
     if (!key) throw new UsageError(401, "Invalid or revoked workspace API key.");
+    const role = effectiveKeyRole(key.createdById === null ? undefined : key.role);
+    if (!role) {
+      throw new UsageError(401, "This API key belongs to someone who is no longer a member of its workspace.");
+    }
+    if (!canEdit(role)) throw new UsageError(403, "This API key is read-only; reporting usage needs an editor.");
     const version = await tx.promptVersion.findFirst({
       where: { id: data.promptVersionId, prompt: { workspaceId: key.workspaceId } },
       select: { id: true },

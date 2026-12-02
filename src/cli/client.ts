@@ -178,7 +178,7 @@ export function createClient(
     async sessionRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
       if (!session) {
         throw new CliError(
-          "This needs a signed-in owner, not an API key.\n" +
+          "This needs you signed in with your password, not an API key.\n" +
             "Run `pops auth login --email you@example.com` first.",
         );
       }

@@ -72,6 +72,28 @@ export function ownKeysOnly(
 }
 
 /**
+ * What a key may do *right now*, from its creator's current membership.
+ *
+ * Minting checks the creator's role once; this checks it on every request,
+ * because membership changes after a key is issued. Without it, a teammate
+ * removed from the workspace — or demoted to VIEWER — would keep full KEY_ROLE
+ * access through their CLI and agent until an owner remembered to revoke it.
+ *
+ *   - creator's role is EDITOR or above → KEY_ROLE (never administration)
+ *   - creator was demoted to VIEWER      → VIEWER (read-only)
+ *   - creator is no longer a member      → null (the key is dead)
+ *   - `undefined`: the key predates creators being recorded, so it keeps
+ *     KEY_ROLE rather than breaking.
+ */
+export function effectiveKeyRole(
+  creatorRole: WorkspaceRole | null | undefined,
+): WorkspaceRole | null {
+  if (creatorRole === undefined) return KEY_ROLE;
+  if (creatorRole === null) return null;
+  return atLeast(creatorRole, KEY_ROLE) ? KEY_ROLE : creatorRole;
+}
+
+/**
  * Guard for removing or demoting a member. A workspace must always keep at
  * least one OWNER, otherwise it becomes permanently unmanageable.
  *

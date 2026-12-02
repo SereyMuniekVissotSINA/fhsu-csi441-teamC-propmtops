@@ -2,7 +2,7 @@ import type { WorkspaceRole } from "@/generated/prisma/enums";
 import { KEY_PREFIX, hashKey, verifyApiKey } from "@/lib/api-keys";
 import { AuthzError, atLeast, requireMember, requireSession } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
-import { KEY_ROLE } from "@/lib/roles";
+import { effectiveKeyRole } from "@/lib/roles";
 
 // Who is calling an API route.
 //
@@ -27,7 +27,14 @@ export type Caller =
   | { kind: "session"; userId: string }
   // `userId` is the key's creator, used to attribute writes. Null for keys
   // minted before that was recorded.
-  | { kind: "key"; keyId: string; workspaceId: string; userId: string | null };
+  | {
+      kind: "key";
+      keyId: string;
+      workspaceId: string;
+      userId: string | null;
+      /** What the key may do right now — see `effectiveKeyRole`. */
+      role: WorkspaceRole;
+    };
 
 // `KEY_ROLE` — read and write, never administration — is defined in
 // `src/lib/roles.ts` alongside `canMintKey`, which gates issuing a key on
@@ -81,6 +88,25 @@ export async function requireCaller(request: Request): Promise<Caller> {
   }
   if (record.revokedAt) throw new AuthzError(401, "API key has been revoked.");
 
+  // The creator's role *today*, not when the key was minted: removing someone
+  // from the workspace ends their CLI and agent access at once, and demoting
+  // them to VIEWER leaves their key read-only (`effectiveKeyRole`).
+  const membership = record.createdById
+    ? await prisma.membership.findUnique({
+        where: {
+          userId_workspaceId: { userId: record.createdById, workspaceId: record.workspaceId },
+        },
+        select: { role: true },
+      })
+    : undefined;
+  const role = effectiveKeyRole(membership === undefined ? undefined : (membership?.role ?? null));
+  if (!role) {
+    throw new AuthzError(
+      401,
+      "This API key belongs to someone who is no longer a member of its workspace. Generate a new key.",
+    );
+  }
+
   await touchKey(record.id, record.lastUsedAt);
 
   return {
@@ -88,6 +114,7 @@ export async function requireCaller(request: Request): Promise<Caller> {
     keyId: record.id,
     workspaceId: record.workspaceId,
     userId: record.createdById,
+    role,
   };
 }
 
@@ -115,10 +142,10 @@ export async function requireCallerWorkspace(
     if (caller.workspaceId !== workspaceId) {
       throw new AuthzError(404, "Workspace not found.");
     }
-    if (!atLeast(KEY_ROLE, minimum)) {
-      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${KEY_ROLE}.`);
+    if (!atLeast(caller.role, minimum)) {
+      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${caller.role}.`);
     }
-    return { caller, role: KEY_ROLE };
+    return { caller, role: caller.role };
   }
 
   const { role } = await requireMember(workspaceId, minimum);
@@ -150,10 +177,10 @@ export async function requireCallerPrompt(
     if (caller.workspaceId !== prompt.workspaceId) {
       throw new AuthzError(404, "Prompt not found.");
     }
-    if (!atLeast(KEY_ROLE, minimum)) {
-      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${KEY_ROLE}.`);
+    if (!atLeast(caller.role, minimum)) {
+      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${caller.role}.`);
     }
-    return { caller, role: KEY_ROLE, workspaceId: prompt.workspaceId };
+    return { caller, role: caller.role, workspaceId: prompt.workspaceId };
   }
 
   const { role } = await requireMember(prompt.workspaceId, minimum);
@@ -186,10 +213,10 @@ export async function requireCallerRun(
     if (caller.workspaceId !== run.workspaceId) {
       throw new AuthzError(404, "Run not found.");
     }
-    if (!atLeast(KEY_ROLE, minimum)) {
-      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${KEY_ROLE}.`);
+    if (!atLeast(caller.role, minimum)) {
+      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${caller.role}.`);
     }
-    return { caller, role: KEY_ROLE, workspaceId: run.workspaceId };
+    return { caller, role: caller.role, workspaceId: run.workspaceId };
   }
 
   const { role } = await requireMember(run.workspaceId, minimum);
@@ -219,10 +246,10 @@ export async function requireCallerSnapshot(
     if (caller.workspaceId !== snapshot.workspaceId) {
       throw new AuthzError(404, "Snapshot not found.");
     }
-    if (!atLeast(KEY_ROLE, minimum)) {
-      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${KEY_ROLE}.`);
+    if (!atLeast(caller.role, minimum)) {
+      throw new AuthzError(403, `An API key cannot perform this action; it acts as ${caller.role}.`);
     }
-    return { caller, role: KEY_ROLE, workspaceId: snapshot.workspaceId };
+    return { caller, role: caller.role, workspaceId: snapshot.workspaceId };
   }
 
   const { role } = await requireMember(snapshot.workspaceId, minimum);

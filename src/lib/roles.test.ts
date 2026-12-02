@@ -6,6 +6,7 @@ import {
   canEdit,
   canManageAllKeys,
   canMintKey,
+  effectiveKeyRole,
   KEY_ROLE,
   ownKeysOnly,
   wouldOrphanWorkspace,
@@ -108,4 +109,16 @@ test("a key query is narrowed to the caller unless they administer all keys", ()
   const scope = ownKeysOnly("EDITOR", "sam");
   assert.equal(scope.createdById, "sam");
   assert.notEqual(scope.createdById, "");
+});
+
+test("a key follows its creator's current role, never above KEY_ROLE", () => {
+  // Never administration, even for an owner's key.
+  assert.equal(effectiveKeyRole("OWNER"), KEY_ROLE);
+  assert.equal(effectiveKeyRole("EDITOR"), KEY_ROLE);
+  // Demoted after the key was issued: the key becomes read-only with them.
+  assert.equal(effectiveKeyRole("VIEWER"), "VIEWER");
+  // Removed from the workspace: the key stops working.
+  assert.equal(effectiveKeyRole(null), null);
+  // A key from before creators were recorded keeps its old access.
+  assert.equal(effectiveKeyRole(undefined), KEY_ROLE);
 });
