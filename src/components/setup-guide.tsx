@@ -71,6 +71,16 @@ const PLATFORMS: Record<
   },
 };
 
+/**
+ * Where the standalone `pops` build is published.
+ *
+ * `/releases/latest/download/<asset>` is GitHub's own redirect to the newest
+ * release's asset, so this link does not have to be revised for each version —
+ * but it 404s until a release carrying `pops.mjs` exists.
+ */
+const REPO_URL = "https://github.com/SereyMuniekVissotSINA/fhsu-csi441-teamC-propmtops";
+const POPS_DOWNLOAD = `${REPO_URL}/releases/latest/download/pops.mjs`;
+
 const TOOLS = [
   ["list_prompts", "id, title, version count, workspace"],
   ["get_prompt", "current body, tags, {{variables}}, version history"],
@@ -173,6 +183,25 @@ export function SetupGuide({ appUrl }: { appUrl: string }) {
     ? ["bun install", "bun run db:migrate", "bun run dev"].join("\n")
     : "bun install";
 
+  // The no-checkout route for the CLI: one file, run with node.
+  //
+  // `curl.exe` on Windows rather than `curl`, because PowerShell 5.1 aliases
+  // `curl` to Invoke-WebRequest, which takes entirely different flags — the
+  // plain form fails there with a confusing parameter error.
+  const downloadCommands = [
+    platform === "windows"
+      ? `curl.exe -L -o pops.mjs ${POPS_DOWNLOAD}`
+      : `curl -L -o pops.mjs ${POPS_DOWNLOAD}`,
+    `node pops.mjs auth login --key ${key} --url ${target}`,
+    "node pops.mjs whoami",
+  ].join("\n");
+
+  // So `pops` reads as a command rather than `node pops.mjs` every time.
+  const aliasCommand =
+    platform === "windows"
+      ? "function pops { node C:\\path\\to\\pops.mjs @args }"
+      : "alias pops='node /path/to/pops.mjs'";
+
   // `--url` on the login, not just the key: it is what pins the stored config
   // to this host. Without it the CLI keeps whatever it pointed at before —
   // possibly localhost — and a key minted here fails against the wrong one.
@@ -193,8 +222,10 @@ export function SetupGuide({ appUrl }: { appUrl: string }) {
           </Link>
           , use <strong className="text-zinc-200">Generate API key</strong>, then paste it in
           the field above. It is shown once — only its hash is stored — so copy it before
-          closing the panel. Only a workspace <strong className="text-zinc-200">owner</strong>{" "}
-          can mint one; if you are not one, ask an owner for a key.
+          closing the panel. Editors and owners can mint their own; a{" "}
+          <strong className="text-zinc-200">viewer</strong> cannot, since a key can write.
+          Mint your own rather than borrowing one — whatever is done with a key is credited to
+          whoever created it.
         </>
       ),
       aside: (
@@ -413,15 +444,72 @@ export function SetupGuide({ appUrl }: { appUrl: string }) {
             />
           </div>
 
-          <p className="mt-6 max-w-[710px] text-[0.95rem] leading-[1.65] text-zinc-400">
-            A checkout also gives you the <Code>pops</Code> CLI, which can mint the key for you
-            instead of the dashboard button. <Code>--save</Code> writes the key{" "}
-            <em>and</em> the URL to <Code>{chosen.configPath}</Code>, which is where both the
-            CLI and the MCP server look when no environment variable is set. It does not belong
-            in <Code>.env</Code>.
+        </details>
+
+        {/* The terminal workflow, which is a different job from wiring up an
+            editor — and the only route to snapshots, runs and restores, none
+            of which the MCP server exposes. Two ways in, because an outside
+            user has no checkout to run it from. */}
+        <details className={disclosure}>
+          <summary className={disclosureSummary}>
+            <span aria-hidden="true" className="text-zinc-600">
+              ▸
+            </span>
+            Use the <span className="font-system-mono">pops</span> CLI in a terminal
+          </summary>
+
+          <p className="mt-4 max-w-[710px] text-[0.95rem] leading-[1.65] text-zinc-400">
+            The CLI does what the editor tools deliberately do not: <Code>snapshot</Code>,{" "}
+            <Code>push</Code> and <Code>restore</Code> for agent runs, plus an interactive
+            shell. There is nothing to install from a package manager — the CLI&apos;s own
+            package is private and its entry point is TypeScript that only bun runs, which is
+            why a bare <Code>pops</Code> command does not exist on a fresh machine.
           </p>
 
-          <div className="mt-5 max-w-2xl">
+          <h3 className="mt-6 text-[0.95rem] font-[650] text-zinc-200">
+            Without a checkout &mdash; one file, Node 20+
+          </h3>
+          <p className="mt-2 max-w-[710px] text-[0.9rem] leading-[1.6] text-zinc-400">
+            The whole CLI is bundled into a single file and attached to a{" "}
+            <a
+              className="text-emerald-400 hover:underline"
+              href={`${REPO_URL}/releases`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub release
+            </a>
+            . Download it and run it with <Code>node</Code> &mdash; no bun, no clone, no npm
+            account. Built by <Code>bun run pops:build</Code>, so the link 404s until a release
+            carrying <Code>pops.mjs</Code> has been attached.
+          </p>
+          <div className="mt-4 max-w-3xl">
+            <Block
+              title={chosen.shell}
+              hint={`Stores the key and ${target} together, owner-readable only.`}
+              code={downloadCommands}
+              label="download and sign in commands"
+              prompt
+            />
+          </div>
+          <p className="mt-3 max-w-[710px] text-[0.85rem] leading-[1.6] text-zinc-500">
+            Typing <Code>node pops.mjs</Code> every time gets old; this makes{" "}
+            <Code>pops</Code> a command for the session.
+          </p>
+          <div className="mt-2 max-w-3xl">
+            <Block title={chosen.shell} code={aliasCommand} label="alias command" prompt />
+          </div>
+
+          <h3 className="mt-8 text-[0.95rem] font-[650] text-zinc-200">
+            From a checkout &mdash; <span className="font-system-mono">bun run pops</span>
+          </h3>
+          <p className="mt-2 max-w-[710px] text-[0.9rem] leading-[1.6] text-zinc-400">
+            Inside a clone the CLI runs through bun, and it can mint the key for you instead of
+            the dashboard button. <Code>--save</Code> writes the key <em>and</em> the URL to{" "}
+            <Code>{chosen.configPath}</Code>, which is where both the CLI and the MCP server
+            look when no environment variable is set. It does not belong in <Code>.env</Code>.
+          </p>
+          <div className="mt-4 max-w-3xl">
             <Block title={chosen.shell} code={cliCommands} label="API key commands" prompt />
           </div>
         </details>

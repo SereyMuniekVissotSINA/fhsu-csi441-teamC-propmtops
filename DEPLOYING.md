@@ -121,7 +121,8 @@ bun run pops keys create --name "my laptop" --save
 
 `--save` writes the key *and* the URL to `~/.config/promptops/config.json`, so
 subsequent `pops` commands target the deployment without any environment
-variable. Minting a key requires workspace `OWNER`.
+variable. Minting a key requires at least `EDITOR`, and each member should mint
+their own — writes made with a key are attributed to whoever created it.
 
 Confirm where the CLI is pointing at any time:
 

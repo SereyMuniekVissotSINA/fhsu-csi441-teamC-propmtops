@@ -61,3 +61,6 @@ next-env.d.ts
 
 # built npx package artifact (rebuild with `bun run mcp:build`)
 /packages/mcp/dist
+
+# standalone `pops` build, attached to a GitHub release (`bun run pops:build`)
+/release

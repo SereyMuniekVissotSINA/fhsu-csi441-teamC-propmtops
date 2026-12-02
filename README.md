@@ -87,7 +87,7 @@ Deletion permanently removes its saved versions and generated-code history.
 
 ### Terminal workflow (optional)
 
-With the app running, sign in as an owner and create a workspace API key:
+With the app running, sign in and create your own workspace API key (editors and owners can):
 
 ```bash
 bun run pops auth login --email admin@promptops.local
@@ -142,6 +142,36 @@ Rebuild and publish the package from this repo with:
 bun run mcp:build                 # bundles src/mcp into packages/mcp/dist, scans for secrets
 cd packages/mcp && npm publish    # needs an npm account that owns the name
 ```
+
+#### Giving an outside user the `pops` CLI
+
+There is nothing to install: the CLI's own package is `private` and its `bin` is
+a TypeScript file only bun and tsx can run, so a bare `pops` command never
+exists outside a checkout. Instead, build it as one standalone file:
+
+```bash
+bun run pops:build                # -> release/pops.mjs, ~129 kB, no dependencies
+```
+
+Attach `release/pops.mjs` to a GitHub release. A recipient needs **Node 20+**
+and nothing else:
+
+```bash
+node pops.mjs auth login --key pops_… --url https://your-app.vercel.app
+node pops.mjs whoami
+```
+
+On Windows, `function pops { node C:\path\to\pops.mjs @args }` makes `pops` work
+as a command for that PowerShell session.
+
+This gives them the whole CLI — `snapshot`, `push`, `restore`, the interactive
+shell — which the MCP server deliberately does not expose. The tradeoff against
+publishing to npm is that updates are a manual re-download rather than `npx`
+always fetching the latest.
+
+Both bundles are built from `src/` by `scripts/bundle-for-node.ts`, which
+rewrites the bun shebang to node and **fails the build** if the output contains
+anything shaped like a key, connection string, or secret.
 
 ## Deploying
 
