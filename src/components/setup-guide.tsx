@@ -18,6 +18,14 @@ import {
 } from "lucide-react";
 
 import { Block, Code } from "@/components/terminal-block";
+import {
+  SHELL_NAME,
+  claudeMcpCommands,
+  codexMcpCommands,
+  popsInstallCommands,
+  popsLoginCommands,
+  type Platform,
+} from "@/lib/connect-commands";
 import { cn } from "@/lib/utils";
 import { field } from "@/lib/ui";
 
@@ -50,12 +58,11 @@ import { field } from "@/lib/ui";
 // retints those ramps per theme. Amber is used at 300/900/950 only — the steps
 // retinted for the light theme.
 
-type Platform = "windows" | "macos";
 type AgentId = "claude" | "codex" | "copilot" | "cursor";
 
 const PLATFORMS: Record<Platform, { label: string; shell: string }> = {
-  windows: { label: "Windows", shell: "PowerShell" },
-  macos: { label: "macOS / Linux", shell: "Terminal" },
+  windows: { label: "Windows", shell: SHELL_NAME.windows },
+  macos: { label: "macOS / Linux", shell: SHELL_NAME.macos },
 };
 
 // `cli` is the name `pops agent` takes. Copilot and Cursor live inside their
@@ -253,10 +260,7 @@ export function SetupGuide({
     claude: {
       title: os.shell,
       where: "Run once — it's then available in every project.",
-      code: [
-        `claude mcp add --transport http --scope user prompt-ops ${mcpUrl} --header "Authorization: Bearer ${key}"`,
-        "claude mcp list",
-      ].join("\n"),
+      code: claudeMcpCommands(site, key),
       prompt: true,
       then: (
         <>
@@ -267,15 +271,7 @@ export function SetupGuide({
     codex: {
       title: os.shell,
       where: "Saves your key in an environment variable, then tells Codex to read it from there.",
-      code: (platform === "windows"
-        ? [`setx POPS_API_KEY "${key}"`, `$env:POPS_API_KEY = "${key}"`]
-        : [`echo 'export POPS_API_KEY="${key}"' >> ~/.zshrc`, `export POPS_API_KEY="${key}"`]
-      )
-        .concat([
-          `codex mcp add prompt-ops --url ${mcpUrl} --bearer-token-env-var POPS_API_KEY`,
-          "codex mcp list",
-        ])
-        .join("\n"),
+      code: codexMcpCommands(platform, site, key),
       prompt: true,
       then: (
         <>
@@ -317,25 +313,9 @@ export function SetupGuide({
   const connect = mcp[agent];
 
   // --- Step 4: install pops -----------------------------------------------------
-  // One file from this site, run with Node. The profile line starts with a
-  // newline: appending to a profile that does not end in one would otherwise
-  // glue `function pops` onto its last line.
-  const installCommands =
-    platform === "windows"
-      ? [
-          'New-Item -ItemType Directory -Force "$HOME\\.promptops" | Out-Null',
-          `Invoke-WebRequest ${site}/pops.mjs -OutFile "$HOME\\.promptops\\pops.mjs"`,
-          "if (!(Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force | Out-Null }",
-          `"\`nfunction pops { node '$HOME\\.promptops\\pops.mjs' @args }" | Add-Content $PROFILE`,
-          ". $PROFILE",
-        ].join("\n")
-      : [
-          `mkdir -p ~/.promptops && curl -fsSL ${site}/pops.mjs -o ~/.promptops/pops.mjs`,
-          `echo 'alias pops="node ~/.promptops/pops.mjs"' >> ~/.zshrc`,
-          "source ~/.zshrc",
-        ].join("\n");
-
-  const loginCommands = [`pops auth login --key ${key} --url ${site}`, "pops whoami"].join("\n");
+  // Shared with the Setup walkthrough, so both pages print the same commands.
+  const installCommands = popsInstallCommands(platform, site);
+  const loginCommands = popsLoginCommands(site, key);
 
   // --- Step 5: run ---------------------------------------------------------------
   const runByHand: Record<AgentId, ReactNode> = {

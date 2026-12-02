@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 
 import { requireSessionPage } from "@/lib/authz";
+import { platformFromUserAgent } from "@/lib/connect-commands";
 import { prisma } from "@/lib/prisma";
+import { publicAppUrl } from "@/lib/public-url";
 import { action, container, panel } from "@/lib/ui";
 
 import { SetupWalkthrough, type SetupProgress } from "./setup-walkthrough";
@@ -79,9 +82,18 @@ export default async function SetupPage({ searchParams }: PageProps<"/dashboard/
     runs: active._count.agentRuns,
   };
 
+  // The commands name the deployed app and the reader's own shell, guessed
+  // from the user agent so the first render already shows the right ones.
+  const userAgent = (await headers()).get("user-agent") ?? "";
+
   return (
     <main className={`${container} py-10`}>
-      <SetupWalkthrough progress={progress} alreadyCompleted={Boolean(user?.setupCompletedAt)} />
+      <SetupWalkthrough
+        progress={progress}
+        alreadyCompleted={Boolean(user?.setupCompletedAt)}
+        site={publicAppUrl()}
+        platform={platformFromUserAgent(userAgent)}
+      />
     </main>
   );
 }

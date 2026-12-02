@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { Block, Code } from "@/components/terminal-block";
+import { SHELL_NAME, type Platform } from "@/lib/connect-commands";
 import { action, pillMuted, pillOk, primary } from "@/lib/ui";
 
 import { completeSetupAction, restartSetupAction, type SetupFormState } from "./actions";
 
 // The first-run walkthrough: from a new account to a first recorded agent run,
-// using the deployed app. Nothing here involves the repository — the agent
-// connects to the hosted MCP endpoint and `pops` is downloaded from this site;
-// the command-by-command detail lives on "How to connect", linked per step.
+// using the deployed app. Installing `pops` and connecting an agent are covered
+// once, on "How to connect"; this page links there rather than repeating them.
 //
 // Two things shape it:
 //
@@ -39,9 +39,15 @@ function Status({ done }: { done: boolean | null }) {
 export function SetupWalkthrough({
   progress,
   alreadyCompleted,
+  site,
+  platform,
 }: {
   progress: SetupProgress;
   alreadyCompleted: boolean;
+  /** The deployed app's address, which every command names. */
+  site: string;
+  /** The reader's shell, guessed from the user agent. */
+  platform: Platform;
 }) {
   const [done, doneAction, donePending] = useActionState<SetupFormState, FormData>(
     completeSetupAction,
@@ -53,6 +59,7 @@ export function SetupWalkthrough({
   );
   const slug = progress.workspaceSlug;
   const guide = "text-emerald-400 hover:underline";
+  const shell = SHELL_NAME[platform];
 
   const steps: Array<{
     heading: string;
@@ -67,9 +74,10 @@ export function SetupWalkthrough({
         <>
           Registering created <strong className="text-zinc-200">{progress.workspaceName}</strong>{" "}
           for you and made you its owner, so there is nothing to do here. Its slug is{" "}
-          <Code>{slug}</Code>. For another one, use{" "}
+          <Code>{slug}</Code> — that is what the commands below pass to{" "}
+          <Code>--workspace</Code>. For another one, use{" "}
           <strong className="text-zinc-200">New team workspace</strong> on the{" "}
-          <Link className="text-emerald-400 hover:underline" href="/dashboard">
+          <Link className={guide} href="/dashboard">
             dashboard
           </Link>
           ; it mints a team key with it.
@@ -77,43 +85,45 @@ export function SetupWalkthrough({
       ),
     },
     {
-      heading: "Get a workspace API key",
+      heading: "Create a workspace API key",
       done: progress.hasKey,
       body: (
         <>
-          The key is how your AI agent and the <Code>pops</Code> command reach this app. It is
-          shown once and only its hash is stored, so a lost key is replaced rather than
-          recovered.{" "}
+          The commands on this page use <Code>pops</Code> — install it first, and connect your
+          AI agent, on{" "}
+          <Link className={guide} href="/dashboard/connect#install">
+            How to connect
+          </Link>
+          . The key is how <Code>pops</Code> and your AI agent reach this app. It is shown once and
+          only its hash is stored, so a lost key is replaced rather than recovered.{" "}
+          <Code>--save</Code> writes it to your home folder — sign in once and every project on
+          this computer uses it.{" "}
           {progress.isOwner ? (
             <>
-              Use <strong className="text-zinc-200">Generate API key</strong> on the{" "}
+              You can also use <strong className="text-zinc-200">Generate API key</strong> on the{" "}
               <Link className={guide} href={`/dashboard/team?workspace=${slug}`}>
                 Team page
-              </Link>{" "}
-              or the{" "}
-              <Link className={guide} href="/dashboard">
-                dashboard
               </Link>
               .
             </>
           ) : (
-            <>Generating a key needs the owner role, so ask an owner of this workspace for one.</>
+            <>Minting a key needs the owner role, so ask an owner of this workspace for one.</>
           )}
         </>
       ),
-    },
-    {
-      heading: "Connect your AI agent",
-      done: null,
-      body: (
-        <>
-          Claude Code and Codex connect with one command; VS Code Copilot and Cursor with one small
-          settings file. Nothing to install — your agent connects to this site with your key.{" "}
-          <Link className={guide} href="/dashboard/connect#mcp">
-            How to connect
-          </Link>{" "}
-          fills in the exact command for your agent and computer.
-        </>
+      block: (
+        <Block
+          title={shell}
+          hint="Signs in with your account password, then creates and saves a key for this computer."
+          code={[
+            `pops auth login --email you@example.com --url ${site}`,
+            `pops keys create --name "my laptop" --workspace ${slug} --save`,
+            "pops whoami",
+          ].join("\n")}
+          label="API key commands"
+          prompt
+          wrap
+        />
       ),
     },
     {
@@ -121,14 +131,10 @@ export function SetupWalkthrough({
       done: progress.prompts > 0,
       body: (
         <>
-          Use the form on the{" "}
-          <Link className={guide} href="/dashboard">
-            dashboard
-          </Link>
-          , or ask your connected agent to <em>save this as a Prompt Ops prompt</em>. Use{" "}
-          <Code>{"{{double_braces}}"}</Code> for the parts that change. Saving an edit{" "}
-          <strong className="text-zinc-200">appends a version</strong> rather than overwriting
-          one, which is what makes the history and compare views possible.{" "}
+          Use <Code>{"{{double_braces}}"}</Code> for the parts that change — those become the
+          prompt&apos;s variables. Saving an edit <strong className="text-zinc-200">appends
+          a version</strong> rather than overwriting one, which is what makes the history and
+          compare views possible.{" "}
           {progress.prompts > 0 ? (
             <>
               This workspace has {progress.prompts} prompt{progress.prompts === 1 ? "" : "s"}.
@@ -136,36 +142,65 @@ export function SetupWalkthrough({
           ) : null}
         </>
       ),
-    },
-    {
-      heading: "Install pops",
-      done: null,
-      body: (
-        <>
-          <Code>pops</Code> is one small file downloaded from this site; it records what your
-          agent changes and the tokens it used. It needs Node.js 20+.{" "}
-          <Link className={guide} href="/dashboard/connect#install">
-            How to connect
-          </Link>{" "}
-          has the download and sign-in commands for Windows and macOS.
-        </>
+      block: (
+        <Block
+          title={`${shell} — or use the dashboard form`}
+          code={[
+            `pops new --title "Code review" --body "Review {{file}} for {{concern}}"`,
+            "pops prompts",
+            `pops edit "Code review" --body "..." --note "tightened the tone"`,
+            `pops history "Code review" v1..v2`,
+          ].join("\n")}
+          label="prompt commands"
+          prompt
+          wrap
+        />
       ),
     },
     {
-      heading: "Record your first agent run",
+      heading: "Record a snapshot",
+      done: progress.snapshots > 0,
+      body: (
+        <>
+          A snapshot baselines the files in a project folder, so a later push can diff against
+          it. It writes <Code>.pops/</Code> into <em>that</em> folder — add it to the
+          project&apos;s <Code>.gitignore</Code>. Build output and{" "}
+          <Code>node_modules</Code> are never tracked, so editing only those gives an empty
+          diff on purpose.{" "}
+          {progress.snapshots > 0 ? (
+            <>
+              This workspace has {progress.snapshots} snapshot
+              {progress.snapshots === 1 ? "" : "s"}.
+            </>
+          ) : null}
+        </>
+      ),
+      block: (
+        <Block
+          title={`${shell} — in the project you want to track`}
+          code={[
+            "cd path/to/your-project",
+            `pops snapshot my-test --workspace ${slug}`,
+            "# ... let an agent edit files, or edit them yourself ...",
+            "pops status --diff",
+          ].join("\n")}
+          label="snapshot commands"
+          prompt
+          wrap
+        />
+      ),
+    },
+    {
+      heading: "Push the run",
       done: progress.runs > 0,
       body: (
         <>
-          In the project you want changed, one command runs Claude Code or Codex, records the
-          real file changes on{" "}
+          The diff comes from the filesystem, not from the agent&apos;s account of what it did —
+          which is what makes a run worth restoring from. It appears on{" "}
           <Link className={guide} href="/dashboard/runs">
             Agent runs
           </Link>{" "}
-          and its token usage on{" "}
-          <Link className={guide} href="/dashboard/analytics">
-            Token analytics
-          </Link>
-          . A run can be undone with <Code>pops restore</Code>.{" "}
+          with the same diff you saw in the terminal.{" "}
           {progress.runs > 0 ? (
             <>
               This workspace has {progress.runs} run{progress.runs === 1 ? "" : "s"}.
@@ -175,11 +210,42 @@ export function SetupWalkthrough({
       ),
       block: (
         <Block
-          title="Terminal — in your project"
-          hint="Swap claude for codex to use Codex. Copilot and Cursor: see How to connect, step 5."
-          code={["cd path/to/your-project", 'pops agent claude "Add an ingredients section"'].join("\n")}
+          title={shell}
+          hint="A run stores the pre-run contents, so restore can put them back."
+          code={[
+            `pops push --prompt "what you asked the agent for" --agent copilot`,
+            "pops restore r12 --yes",
+          ].join("\n")}
+          label="push and restore commands"
+          prompt
+          wrap
+        />
+      ),
+    },
+    {
+      heading: "Or let pops run your agent",
+      done: null,
+      body: (
+        <>
+          With Claude Code or Codex, one command does the last two steps for you: it baselines,
+          runs the agent with the account signed in on your computer, pushes the run, and reports
+          the tokens it used to{" "}
+          <Link className={guide} href="/dashboard/analytics">
+            Token analytics
+          </Link>
+          .
+        </>
+      ),
+      block: (
+        <Block
+          title={`${shell} — in your project`}
+          hint="Swap claude for codex to use Codex. Add --model to pick a model."
+          code={["cd path/to/your-project", 'pops agent claude "Add an ingredients section"'].join(
+            "\n",
+          )}
           label="pops agent commands"
           prompt
+          wrap
         />
       ),
     },
