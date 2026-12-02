@@ -61,3 +61,6 @@ next-env.d.ts
 
 # built npx package artifact (rebuild with `bun run mcp:build`)
 /packages/mcp/dist
+
+# Built by scripts/build-cli.ts on every dev/build; served at /pops.mjs
+/public/pops.mjs

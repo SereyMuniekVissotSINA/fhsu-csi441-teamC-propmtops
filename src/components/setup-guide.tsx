@@ -1,74 +1,74 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
+import {
+  ArrowRight,
+  Bot,
+  ChartColumn,
+  CircleCheck,
+  Download,
+  Info,
+  KeyRound,
+  Layers,
+  LifeBuoy,
+  Plug,
+  TriangleAlert,
+  Wrench,
+} from "lucide-react";
 
 import { Block, Code } from "@/components/terminal-block";
 import { cn } from "@/lib/utils";
 import { field } from "@/lib/ui";
 
-// "How to connect": the editor (MCP) setup guide. It lives on
-// /dashboard/connect, so only signed-in users with an account see it — the
-// steps need a workspace and an API key, which only an account can have.
+// "How to connect": how a user of the deployed app connects their AI agent.
+// Behind sign-in at /dashboard/connect, because every step needs a key.
 //
-// Ordered for the person who has never done this before, which is not the
-// order the page grew in. A new user needs two values and one paste:
+// Nothing here involves the repository. The two pieces a user needs are both
+// served by this app:
 //
-//   1. a workspace API key, which is one button on their dashboard
-//   2. an editor config that runs the server with `npx` after publication
-//   3. a way to tell whether it worked
+//   - the MCP server, hosted at `/api/mcp` — an agent connects with the URL
+//     and a workspace key, nothing installed
+//   - the `pops` CLI, one file at `/pops.mjs` (built from `src/cli` on every
+//     deploy) — run with Node, it records agent runs and their tokens
 //
-// Running the server from a checkout is the contributor's path, not the
-// newcomer's — it needs bun, a clone, and (locally) a database — so it moved
-// into a disclosure below. It used to be steps 1 and 3, which meant the first
-// instruction a new user read was "clone this repo", for a step they do not
-// need at all.
+// The steps, in the order a new user walks them:
 //
-// A client component because of the clipboard and the live-templated config:
-// the URL and the API key are typed in here and substituted into the JSON, so
-// what gets copied is the reader's own config rather than a snippet they have
-// to hand-edit and get wrong.
+//   1. get a key
+//   2. connect the agent (one command or one JSON file per agent)
+//   3. check it
+//   4. install `pops` (download, shortcut, sign in)
+//   5. run the agent: `pops agent claude|codex "task"`; Copilot and Cursor get
+//      the by-hand loop, because they live inside their editors
+//   6. token analytics — automatic with `pops agent`
 //
-// Every value here is the real contract, not an illustration:
-//   - the publishable server is `promptops-mcp`, built from `src/mcp`
-//   - from a checkout it is `src/mcp/index.ts`, launched with `bun`, over stdio
-//   - credentials come from `POPS_URL` and `POPS_API_KEY`, the names
-//     `src/cli/config.ts` reads — never from `.env`
-// Keep this in step with `.vscode/mcp.json`, `packages/mcp/README.md` and the
-// README if any of that moves.
+// A client component because of the clipboard and live templating: the key,
+// platform, agent and task picked at the top are substituted into every
+// command, so what gets copied is the reader's own command.
 //
-// The target host comes from `appUrl` — the origin this page was served from —
-// not a constant, so a reader on the deployment is handed the deployment's
-// address. It stays editable because the two cases cross: someone developing
-// locally may well want their editor pointed at the hosted instance.
-//
-// Colours are the shared zinc/emerald utilities on purpose. `globals.css`
-// retints that ramp per theme (including `--color-white`), so these classes
-// follow the theme without naming it — do not swap them for literal hex.
+// Colours are the shared zinc/emerald/amber utilities on purpose: `globals.css`
+// retints those ramps per theme. Amber is used at 300/900/950 only — the steps
+// retinted for the light theme.
 
-type Platform = "macos" | "windows";
+type Platform = "windows" | "macos";
+type AgentId = "claude" | "codex" | "copilot" | "cursor";
 
-/**
- * Per-platform specifics. `samplePath` is only an input placeholder; Node's
- * `homedir()` backs the credentials path on both platforms, which is why
- * Windows gets a `.config` folder under the user profile rather than AppData.
- */
-const PLATFORMS: Record<
-  Platform,
-  { label: string; samplePath: string; configPath: string; shell: string }
+const PLATFORMS: Record<Platform, { label: string; shell: string }> = {
+  windows: { label: "Windows", shell: "PowerShell" },
+  macos: { label: "macOS / Linux", shell: "Terminal" },
+};
+
+// `cli` is the name `pops agent` takes. Copilot and Cursor live inside their
+// editors, so pops cannot start them — their runs are recorded around them by
+// hand, and their token counts are not available to outside tools.
+const AGENTS: Record<
+  AgentId,
+  { label: string; pushName: string; cli: "claude" | "codex" | null; modelExample: string }
 > = {
-  macos: {
-    label: "macOS / Linux",
-    samplePath: "/Users/you/Prompt_Ops",
-    configPath: "~/.config/promptops/config.json",
-    shell: "Terminal",
-  },
-  windows: {
-    label: "Windows",
-    samplePath: "C:\\Users\\you\\Prompt_Ops",
-    configPath: "%USERPROFILE%\\.config\\promptops\\config.json",
-    shell: "PowerShell",
-  },
+  claude: { label: "Claude Code", pushName: "claude-code", cli: "claude", modelExample: "sonnet" },
+  codex: { label: "Codex", pushName: "codex", cli: "codex", modelExample: "gpt-5.6-sol" },
+  copilot: { label: "VS Code Copilot", pushName: "copilot", cli: null, modelExample: "" },
+  cursor: { label: "Cursor", pushName: "cursor", cli: null, modelExample: "" },
 };
 
 const TOOLS = [
@@ -79,378 +79,750 @@ const TOOLS = [
   ["compose", "fills {{variables}} and returns the text — stores nothing"],
 ] as const;
 
-/** Trailing slashes break nothing here, but `${url}${path}` in the CLI's
- * client would double the separator, so normalize before printing. */
+const TROUBLE = [
+  ["The agent doesn't see prompt-ops", "Restart the agent or editor after adding it. In VS Code, start it from MCP: List Servers."],
+  ["API key is not valid", "Generate a new key on your dashboard — a revoked or mistyped key is refused — then update it in step 2 and step 4."],
+  ["pops is not recognized", "The shortcut loads when a terminal opens. Open a new terminal window."],
+  ["node is not recognized", "Install Node.js 20 or newer from nodejs.org, then open a new terminal."],
+  ["pops agent: not installed", "Install Claude Code or Codex and sign in to it once, so pops can start it."],
+  ["Nothing changed / empty run", "Edits under node_modules, dist, .next or build are ignored on purpose, and so are binary files."],
+] as const;
+
+const SECTIONS = [
+  ["key", "Get an API key"],
+  ["mcp", "Connect your agent"],
+  ["check", "Check the connection"],
+  ["install", "Install pops"],
+  ["run", "Run your agent"],
+  ["tokens", "Token usage"],
+  ["help", "Troubleshooting"],
+] as const;
+
 function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
-/**
- * Whether the target is this machine, which decides whether the checkout path
- * says "start the app" or "the app is already up". Parsed rather than
- * string-matched so `http://127.0.0.1:3000` and a bare `[::1]` are not
- * mistaken for a deployment.
- */
-function isLocalTarget(url: string): boolean {
-  try {
-    const { hostname } = new URL(url);
-    return ["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"].includes(hostname);
-  } catch {
-    // Mid-typing, an incomplete URL is not yet anything; treat it as remote so
-    // the guide does not flip to local instructions on every keystroke.
-    return false;
-  }
+// --- Small building blocks ----------------------------------------------------
+
+const controlLabel = "mb-2 block text-[0.75rem] font-medium tracking-[0.08em] text-zinc-500 uppercase";
+const linkClass = "text-emerald-400 underline-offset-2 hover:underline";
+
+/** Pressed-button switcher, used for platform and agent. */
+function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex flex-wrap gap-1 rounded-lg border border-zinc-800 bg-zinc-900/50 p-1"
+    >
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={option.id === value}
+          onClick={() => onChange(option.id)}
+          className={cn(
+            "min-h-9 rounded-md px-3.5 text-[0.875rem] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400",
+            option.id === value ? "bg-zinc-800 font-medium text-white" : "text-zinc-400 hover:text-white",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
-/** Shared styling for the small all-caps label above each control. */
-const controlLabel =
-  "mb-2 block text-[0.75rem] tracking-[0.09em] text-zinc-500 uppercase";
+function Note({ tone = "info", children }: { tone?: "info" | "warn"; children: ReactNode }) {
+  const Icon = tone === "warn" ? TriangleAlert : Info;
+  return (
+    <div
+      className={cn(
+        "flex gap-3 rounded-lg border px-4 py-3 text-[0.9rem] leading-[1.65]",
+        tone === "warn"
+          ? "border-amber-900/70 bg-amber-950/30 text-amber-300"
+          : "border-zinc-800 bg-zinc-900/40 text-zinc-400",
+      )}
+    >
+      <Icon aria-hidden="true" className="mt-[0.2rem] h-4 w-4 shrink-0" />
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
-const disclosure = "mt-10 border-t border-zinc-800/70 pt-6";
+/** One numbered step on the timeline. */
+function Step({
+  id,
+  n,
+  icon: Icon,
+  title,
+  intro,
+  last = false,
+  children,
+}: {
+  id: string;
+  n: number;
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
+  title: string;
+  intro: ReactNode;
+  last?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <li id={id} className="relative scroll-mt-24 pl-14 sm:pl-16">
+      {/* The rail joining this step's badge to the next one. */}
+      {!last ? (
+        <span aria-hidden="true" className="absolute top-12 -bottom-12 left-5 w-px bg-zinc-800" />
+      ) : null}
+      <span
+        aria-hidden="true"
+        className="absolute top-0 left-0 flex h-10 w-10 items-center justify-center rounded-full border border-emerald-900 bg-emerald-950/50 text-[0.95rem] font-semibold text-emerald-400"
+      >
+        {n}
+      </span>
 
-const disclosureSummary =
-  "flex min-h-11 cursor-pointer list-none items-center gap-2 text-[0.9rem] font-medium text-zinc-300 transition hover:text-white";
+      <div className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-1">
+        <Icon aria-hidden="true" className="h-[1.05rem] w-[1.05rem] text-zinc-500" />
+        <h2 className="text-[1.2rem] font-[650] tracking-[-0.02em] text-white">{title}</h2>
+      </div>
+      <div className="mt-2 max-w-[70ch] text-[0.98rem] leading-[1.7] text-zinc-400">{intro}</div>
+      {children ? <div className="mt-5 space-y-4">{children}</div> : null}
+    </li>
+  );
+}
 
-export function SetupGuide({ appUrl }: { appUrl: string }) {
-  const [platform, setPlatform] = useState<Platform>("macos");
-  const [projectPath, setProjectPath] = useState("");
+/** A lettered sub-step inside a step: short instruction, then its command. */
+function SubStep({ letter, title, children }: { letter: string; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 sm:p-5">
+      <p className="flex items-baseline gap-3 text-[0.95rem] font-medium text-zinc-200">
+        <span className="font-system-mono text-[0.8rem] text-emerald-400">{letter}</span>
+        <span>{title}</span>
+      </p>
+      {children ? <div className="mt-3 space-y-3">{children}</div> : null}
+    </div>
+  );
+}
+
+/** A collapsed extra, for the path most readers do not need. */
+function More({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+  return (
+    <details className="group rounded-lg border border-zinc-800 bg-zinc-900/30 px-4 py-3">
+      <summary className="cursor-pointer list-none text-[0.9rem] text-zinc-300 marker:hidden">
+        <span className="mr-2 inline-block text-zinc-600 transition group-open:rotate-90">▸</span>
+        {summary}
+      </summary>
+      <div className="mt-4 space-y-4">{children}</div>
+    </details>
+  );
+}
+
+// --- The page -----------------------------------------------------------------
+
+export function SetupGuide({
+  appUrl,
+  initialPlatform = "macos",
+}: {
+  appUrl: string;
+  /** Guessed by the page from the request's user agent, so most readers start on their own OS. */
+  initialPlatform?: Platform;
+}) {
+  const [platform, setPlatform] = useState<Platform>(initialPlatform);
+  const [agent, setAgent] = useState<AgentId>("claude");
   const [apiKey, setApiKey] = useState("");
-  const [url, setUrl] = useState(appUrl);
+  const [task, setTask] = useState("");
 
-  const chosen = PLATFORMS[platform];
-  const path = projectPath.trim() || chosen.samplePath;
+  const os = PLATFORMS[platform];
+  const chosen = AGENTS[agent];
   const key = apiKey.trim() || "pops_your_key_here";
-  // Falls back to the serving origin so clearing the field cannot produce a
-  // config with an empty `POPS_URL`, which fails as a confusing fetch error.
-  const target = stripTrailingSlash(url.trim()) || appUrl;
-  const local = isLocalTarget(target);
+  const site = stripTrailingSlash(appUrl);
+  const mcpUrl = `${site}/api/mcp`;
+  // Double quotes would end the shell string the task is placed in.
+  const ask = (task.trim() || "Add an ingredients section to the homepage").replace(/"/g, "'");
 
-  // Built as objects and serialized, so a Windows path's backslashes are
-  // escaped correctly instead of producing JSON that will not parse.
-  const npxConfig = JSON.stringify(
-    {
-      servers: {
-        "prompt-ops": {
-          type: "stdio",
-          command: "npx",
-          args: ["-y", "promptops-mcp"],
-          env: { POPS_URL: target, POPS_API_KEY: key },
-        },
-      },
+  // --- Step 2: connect --------------------------------------------------------
+  const auth = { Authorization: `Bearer ${key}` };
+  const mcp: Record<AgentId, { title: string; where: string; code: string; prompt: boolean; then: ReactNode }> = {
+    claude: {
+      title: os.shell,
+      where: "Run once — it's then available in every project.",
+      code: [
+        `claude mcp add --transport http --scope user prompt-ops ${mcpUrl} --header "Authorization: Bearer ${key}"`,
+        "claude mcp list",
+      ].join("\n"),
+      prompt: true,
+      then: (
+        <>
+          <Code>claude mcp list</Code> should show <Code>prompt-ops</Code> as connected.
+        </>
+      ),
     },
-    null,
-    2,
-  );
-
-  const checkoutConfig = JSON.stringify(
-    {
-      servers: {
-        "prompt-ops": {
-          type: "stdio",
-          command: "bun",
-          args: ["src/mcp/index.ts"],
-          cwd: path,
-          env: { POPS_URL: target, POPS_API_KEY: key },
-        },
-      },
+    codex: {
+      title: os.shell,
+      where: "Saves your key in an environment variable, then tells Codex to read it from there.",
+      code: (platform === "windows"
+        ? [`setx POPS_API_KEY "${key}"`, `$env:POPS_API_KEY = "${key}"`]
+        : [`echo 'export POPS_API_KEY="${key}"' >> ~/.zshrc`, `export POPS_API_KEY="${key}"`]
+      )
+        .concat([
+          `codex mcp add prompt-ops --url ${mcpUrl} --bearer-token-env-var POPS_API_KEY`,
+          "codex mcp list",
+        ])
+        .join("\n"),
+      prompt: true,
+      then: (
+        <>
+          <Code>codex mcp list</Code> should list <Code>prompt-ops</Code>. Open a new terminal before
+          starting Codex so it sees the key.
+        </>
+      ),
     },
-    null,
-    2,
-  );
+    copilot: {
+      title: ".vscode/mcp.json",
+      where: "Create this file in the project you open in VS Code.",
+      code: JSON.stringify(
+        { servers: { "prompt-ops": { type: "http", url: mcpUrl, headers: auth } } },
+        null,
+        2,
+      ),
+      prompt: false,
+      then: (
+        <>
+          Then <strong className="text-zinc-200">Ctrl+Shift+P → MCP: List Servers → prompt-ops → Start</strong>, and
+          switch Copilot Chat to <strong className="text-zinc-200">Agent</strong> mode. Keep this file out of git — it
+          holds your key.
+        </>
+      ),
+    },
+    cursor: {
+      title: "~/.cursor/mcp.json",
+      where: "Global for every project. Use .cursor/mcp.json inside a project for that project only.",
+      code: JSON.stringify({ mcpServers: { "prompt-ops": { url: mcpUrl, headers: auth } } }, null, 2),
+      prompt: false,
+      then: (
+        <>
+          Then open <strong className="text-zinc-200">Settings → MCP</strong> and turn{" "}
+          <Code>prompt-ops</Code> on.
+        </>
+      ),
+    },
+  };
+  const connect = mcp[agent];
 
-  // One command that proves the three moving parts at once: node can fetch the
-  // package, the URL resolves, and the key is accepted. Shell syntax differs,
-  // so it follows the platform toggle rather than assuming a POSIX shell.
-  const verifyCommand =
+  // --- Step 4: install pops -----------------------------------------------------
+  // One file from this site, run with Node. The profile line starts with a
+  // newline: appending to a profile that does not end in one would otherwise
+  // glue `function pops` onto its last line.
+  const installCommands =
     platform === "windows"
-      ? `$env:POPS_URL="${target}"; $env:POPS_API_KEY="${key}"; npx -y promptops-mcp`
-      : `POPS_URL=${target} POPS_API_KEY=${key} npx -y promptops-mcp`;
+      ? [
+          'New-Item -ItemType Directory -Force "$HOME\\.promptops" | Out-Null',
+          `Invoke-WebRequest ${site}/pops.mjs -OutFile "$HOME\\.promptops\\pops.mjs"`,
+          "if (!(Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force | Out-Null }",
+          `"\`nfunction pops { node '$HOME\\.promptops\\pops.mjs' @args }" | Add-Content $PROFILE`,
+          ". $PROFILE",
+        ].join("\n")
+      : [
+          `mkdir -p ~/.promptops && curl -fsSL ${site}/pops.mjs -o ~/.promptops/pops.mjs`,
+          `echo 'alias pops="node ~/.promptops/pops.mjs"' >> ~/.zshrc`,
+          "source ~/.zshrc",
+        ].join("\n");
 
-  // A local target owns its own database, so it needs migrating and starting.
-  // A deployment already did both; all that is needed locally is the checkout
-  // the editor launches the MCP server from.
-  const checkoutCommands = local
-    ? ["bun install", "bun run db:migrate", "bun run dev"].join("\n")
-    : "bun install";
+  const loginCommands = [`pops auth login --key ${key} --url ${site}`, "pops whoami"].join("\n");
 
-  // `--url` on the login, not just the key: it is what pins the stored config
-  // to this host. Without it the CLI keeps whatever it pointed at before —
-  // possibly localhost — and a key minted here fails against the wrong one.
-  const cliCommands = [
-    `bun run pops auth login --email you@example.com --url ${target}`,
-    'bun run pops keys create --name "my editor" --save',
-    "bun run pops whoami",
-  ].join("\n");
+  // --- Step 5: run ---------------------------------------------------------------
+  const runByHand: Record<AgentId, ReactNode> = {
+    claude: <Block title={os.shell} hint="Watch it work and approve its edits." code={`claude "${ask}"`} label="run Claude Code" prompt wrap />,
+    codex: <Block title={os.shell} hint="Watch it work and approve its edits." code={`codex "${ask}"`} label="run Codex" prompt wrap />,
+    copilot: (
+      <ol className="list-decimal space-y-1.5 pl-5 text-[0.95rem] leading-[1.65] text-zinc-400 marker:text-zinc-600">
+        <li>
+          Open Copilot Chat (<strong className="text-zinc-200">Ctrl+Alt+I</strong>) and pick{" "}
+          <strong className="text-zinc-200">Agent</strong> mode.
+        </li>
+        <li>
+          Type: <Code>{ask}</Code>
+        </li>
+        <li>
+          When it finishes, click <strong className="text-zinc-200">Keep</strong> so the edits stay on disk.
+        </li>
+      </ol>
+    ),
+    cursor: (
+      <ol className="list-decimal space-y-1.5 pl-5 text-[0.95rem] leading-[1.65] text-zinc-400 marker:text-zinc-600">
+        <li>
+          Open the Agent panel (<strong className="text-zinc-200">Ctrl+I</strong>).
+        </li>
+        <li>
+          Type: <Code>{ask}</Code>
+        </li>
+        <li>
+          Click <strong className="text-zinc-200">Accept</strong> so the edits stay on disk.
+        </li>
+      </ol>
+    ),
+  };
 
-  const steps = [
-    {
-      heading: "Get a workspace API key",
-      body: (
-        <>
-          On your{" "}
-          <Link href="/dashboard" className="text-emerald-400 underline hover:text-emerald-300">
-            dashboard
-          </Link>
-          , use <strong className="text-zinc-200">Generate API key</strong>, then paste it in
-          the field above. It is shown once — only its hash is stored — so copy it before
-          closing the panel. Only a workspace <strong className="text-zinc-200">owner</strong>{" "}
-          can mint one; if you are not one, ask an owner for a key.
-        </>
-      ),
-      aside: (
-        <>
-          A key reaches exactly one workspace and acts as an{" "}
-          <strong className="text-zinc-200">editor</strong> there: it can read and write
-          prompts, and it can never manage members, mint another key, or delete a prompt. It is
-          also only valid on the instance that issued it, so mint it on <Code>{target}</Code> —
-          a key from elsewhere answers <Code>API key is not valid</Code> here.
-        </>
-      ),
-    },
-    {
-      heading: "Add the server to your editor",
-      body: (
-        <>
-          After <Code>promptops-mcp</Code> is published to npm, paste this into your MCP
-          client&apos;s config. Nothing to clone and no database — <Code>npx</Code> fetches
-          the server, so{" "}
-          <strong className="text-zinc-200">Node 20+ is the only requirement</strong>.{" "}
-          <Code>-y</Code> skips the install prompt, and it is cached after the first run.
-        </>
-      ),
-      aside: (
-        <>
-          Keeping the key out of a file you might commit: VS Code and Cursor can hold it in
-          secret storage with a <Code>promptString</Code> input — this repo&apos;s{" "}
-          <Code>.vscode/mcp.json</Code> is set up that way already, so if you work in this
-          checkout, run{" "}
-          <strong className="text-zinc-200">MCP: List Servers → prompt-ops → Start</strong>{" "}
-          instead of pasting anything.
-        </>
-      ),
-      block: (
+  const manualLoop = (
+    <>
+      <SubStep letter="a" title="Take a baseline before the agent starts">
         <Block
-          title="mcp.json"
-          hint={`stdio transport, no checkout required — talks to ${target}`}
-          code={npxConfig}
-          label="MCP configuration"
-        />
-      ),
-    },
-    {
-      heading: "Restart your editor and check it",
-      body: (
-        <>
-          Reload the editor so it launches the server, then ask your agent to list your
-          prompts — it should answer with this workspace&apos;s library. An empty list means
-          it connected and the workspace has no prompts yet, which is not an error.
-        </>
-      ),
-      aside: (
-        <>
-          To check without the editor, run the command opposite. It prints the host it is
-          talking to on stderr and then waits for a client, so{" "}
-          <Code>[prompt-ops mcp] v0.1.0 → {target}</Code> means the package, the URL and the
-          key are all good. Press <Code>Ctrl+C</Code> to stop it.
-        </>
-      ),
-      block: (
-        <Block
-          title={chosen.shell}
-          hint="Prints where it points, then waits — that is a healthy server, not a hang."
-          code={verifyCommand}
-          label="verification command"
+          title={os.shell}
+          hint="Run inside your project. It asks which workspace to use the first time."
+          code={["cd path/to/your-project", "pops snapshot my-feature"].join("\n")}
+          label="snapshot commands"
           prompt
+          wrap
         />
-      ),
-    },
-  ];
+      </SubStep>
+      <SubStep letter="b" title={<>Run {chosen.label}</>}>
+        {runByHand[agent]}
+      </SubStep>
+      <SubStep letter="c" title="Record the run">
+        <Block
+          title={os.shell}
+          hint="pops status --diff shows the changes first if you want to look. Next time, repeat b → c."
+          code={`pops push --prompt "${ask}" --agent ${chosen.pushName}`}
+          label="push command"
+          prompt
+          wrap
+        />
+      </SubStep>
+    </>
+  );
+
+  // --- Step 6 extra: usage from your own app ----------------------------------
+  const usageCommand =
+    platform === "windows"
+      ? [
+          "$body = @{",
+          '  requestId = "run-001"; promptVersionId = "<version id>"',
+          '  inputTokens = 1200; outputTokens = 340; tokenUnit = "tokens"',
+          '  latency = @{ value = 900; unit = "ms" }',
+          '  estimatedCost = @{ amount = "0.0031"; currency = "USD" }',
+          '  model = "claude-sonnet-4-5"; workload = "my-app"',
+          '  measuredAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")',
+          "} | ConvertTo-Json",
+          `Invoke-RestMethod -Method Post -Uri "${site}/api/usage" -Headers @{ Authorization = "Bearer ${key}" } -ContentType "application/json" -Body $body`,
+        ].join("\n")
+      : [
+          `curl -X POST ${site}/api/usage \\`,
+          `  -H "Authorization: Bearer ${key}" -H "Content-Type: application/json" \\`,
+          `  -d '{"requestId":"run-001","promptVersionId":"<version id>",`,
+          `       "inputTokens":1200,"outputTokens":340,"tokenUnit":"tokens",`,
+          `       "latency":{"value":900,"unit":"ms"},`,
+          `       "estimatedCost":{"amount":"0.0031","currency":"USD"},`,
+          `       "model":"claude-sonnet-4-5","workload":"my-app",`,
+          `       "measuredAt":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}'`,
+        ].join("\n");
+
+  const agentOptions = (Object.keys(AGENTS) as AgentId[]).map((id) => ({ id, label: AGENTS[id].label }));
+  const platformOptions = (Object.keys(PLATFORMS) as Platform[]).map((id) => ({ id, label: PLATFORMS[id].label }));
 
   return (
-    <section id="connect" className="font-system scroll-mt-8 py-10">
-      <div className="mx-auto max-w-[1200px] px-6">
-        <h1 className="max-w-[850px] text-[clamp(1.75rem,3vw,2.2rem)] leading-[1.14] font-[650] tracking-[-0.035em] text-white">
-          How to connect with Prompt Ops
+    <section id="connect" className="font-system scroll-mt-8 py-10 sm:py-14">
+      <div className="mx-auto max-w-6xl px-6">
+        {/* ---- Header ---------------------------------------------------- */}
+        <p className="inline-flex items-center gap-2 rounded-full border border-emerald-900 bg-emerald-950/40 px-3 py-1 text-[0.8rem] font-medium text-emerald-400">
+          <Plug aria-hidden="true" className="h-3.5 w-3.5" />
+          Setup guide · about 5 minutes
+        </p>
+        <h1 className="mt-5 max-w-[850px] text-[clamp(1.9rem,3.4vw,2.6rem)] leading-[1.1] font-[680] tracking-[-0.035em] text-white">
+          How to Connect with Prompt Ops
         </h1>
-        <p className="mt-5 max-w-[710px] text-[1.075rem] leading-[1.7] text-zinc-400">
-          Prompt Ops ships an MCP server, so an editor agent can list prompts, read one, save a
-          new one and append versions without leaving the editor. Three steps, and the only
-          thing you install is Node. Fill in your key below and every command and config on
-          this page fills itself in.
+        <p className="mt-4 max-w-[720px] text-[1.075rem] leading-[1.7] text-zinc-400">
+          Connect your AI agent so it can read and save your prompts, then record every change it
+          makes — and the tokens it used — on this site. Pick your computer and agent below, and
+          every command fills itself in.
         </p>
 
-        {/* The two values that end up in the config, plus the platform the
-            commands are written for. Everything else on the page derives from
-            these, so they sit above the steps that use them. */}
-        <div className="mt-8 flex flex-wrap items-end gap-x-8 gap-y-5">
-          <label className="min-w-72 flex-1">
-            <span className={controlLabel}>Workspace API key</span>
-            <input
-              className={cn(field, "font-system-mono rounded-[5px] text-[0.875rem]")}
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder="pops_your_key_here"
-              spellCheck={false}
-              autoComplete="off"
-              aria-label="Workspace API key beginning pops_"
-            />
-          </label>
+        {/* How the pieces fit, so the steps have something to hang on. */}
+        <div className="mt-8 grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          {[
+            { icon: Bot, title: "Your AI agent", body: "Claude Code, Codex, Copilot or Cursor — it edits your project" },
+            { icon: Plug, title: "Connected by URL + key", body: "Your agent talks to Prompt Ops over MCP; pops records its runs" },
+            { icon: Layers, title: "Prompt Ops", body: "Prompts, agent runs and token analytics, shared with your team" },
+          ].map((node, index) => (
+            <div key={node.title} className="contents">
+              {index > 0 ? (
+                <div aria-hidden="true" className="hidden items-center justify-center text-zinc-600 md:flex">
+                  <ArrowRight className="h-5 w-5" />
+                </div>
+              ) : null}
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-emerald-400">
+                    <node.icon aria-hidden="true" className="h-4 w-4" />
+                  </span>
+                  <p className="font-medium text-zinc-100">{node.title}</p>
+                </div>
+                <p className="mt-2 text-[0.9rem] leading-[1.55] text-zinc-500">{node.body}</p>
+              </div>
+            </div>
+          ))}
+        </div>
 
-          <label className="min-w-72 flex-1">
-            <span className={controlLabel}>App URL</span>
-            <input
-              className={cn(field, "font-system-mono rounded-[5px] text-[0.875rem]")}
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              placeholder={appUrl}
-              spellCheck={false}
-              inputMode="url"
-              aria-label="URL of the Prompt Ops instance to connect to"
-            />
-            <span className="mt-1.5 block text-[0.8rem] leading-[1.5] text-zinc-500">
-              Prefilled with the address you are reading this on.
-            </span>
-          </label>
+        {/* ---- Your details ---------------------------------------------- */}
+        <div className="mt-10 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-[1.05rem] font-[650] text-white">Your details</h2>
+            <p className="text-[0.85rem] text-zinc-500">Stays in this page — nothing is saved or sent.</p>
+          </div>
 
-          <div>
-            <span className={controlLabel}>Commands for</span>
-            <div className="flex gap-1">
-              {(Object.keys(PLATFORMS) as Platform[]).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setPlatform(option)}
-                  aria-pressed={option === platform}
-                  className={
-                    option === platform
-                      ? "rounded-[5px] bg-zinc-800 px-3 py-2 text-[0.9rem] text-white"
-                      : "rounded-[5px] px-3 py-2 text-[0.9rem] text-zinc-400 transition hover:text-white"
-                  }
-                >
-                  {PLATFORMS[option].label}
-                </button>
-              ))}
+          <div className="mt-5 grid gap-5 md:grid-cols-2">
+            <label className="block">
+              <span className={controlLabel}>Workspace API key</span>
+              <input
+                className={cn(field, "font-system-mono text-[0.875rem]")}
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder="pops_your_key_here"
+                spellCheck={false}
+                autoComplete="off"
+                aria-label="Workspace API key beginning pops_"
+              />
+              <span className="mt-1.5 block text-[0.8rem] text-zinc-500">
+                Don&apos;t have one?{" "}
+                <Link href="/dashboard" className={linkClass}>
+                  Generate it on your dashboard
+                </Link>
+                .
+              </span>
+            </label>
+
+            <label className="block">
+              <span className={controlLabel}>What you will ask the agent</span>
+              <input
+                className={cn(field, "text-[0.9rem]")}
+                value={task}
+                onChange={(event) => setTask(event.target.value)}
+                placeholder="Add an ingredients section to the homepage"
+                aria-label="The request you will give your AI agent"
+              />
+              <span className="mt-1.5 block text-[0.8rem] text-zinc-500">Used in the command in step 5.</span>
+            </label>
+          </div>
+
+          <div className="mt-6 flex flex-wrap gap-x-8 gap-y-4 border-t border-zinc-800 pt-5">
+            <div>
+              <span className={controlLabel}>Your computer</span>
+              <Segmented options={platformOptions} value={platform} onChange={setPlatform} label="Your computer" />
+            </div>
+            <div>
+              <span className={controlLabel}>Your AI agent</span>
+              <Segmented options={agentOptions} value={agent} onChange={setAgent} label="Your AI agent" />
             </div>
           </div>
         </div>
 
-        <ol className="mt-10 space-y-10">
-          {steps.map((step, index) => (
-            <li key={step.heading} className="grid gap-5 lg:grid-cols-[22rem_1fr] lg:gap-10">
-              <div>
-                <h2 className="text-[1.075rem] font-[650] tracking-[-0.02em] text-zinc-100">
-                  <span className="text-zinc-600">{index + 1}.</span> {step.heading}
-                </h2>
-                <p className="mt-3 text-[0.95rem] leading-[1.65] text-zinc-400">{step.body}</p>
-                {/* The caveats, kept out of the instruction itself so the thing
-                    to do stays one short paragraph. */}
-                <p className="mt-3 text-[0.85rem] leading-[1.6] text-zinc-500">{step.aside}</p>
+        {/* ---- Steps, with a jump list beside them on wide screens -------- */}
+        <div className="mt-14 grid gap-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <nav aria-label="On this page" className="hidden lg:block">
+            <div className="sticky top-24">
+              <p className={controlLabel}>On this page</p>
+              <ol className="space-y-0.5 border-l border-zinc-800">
+                {SECTIONS.map(([id, label], index) => (
+                  <li key={id}>
+                    <a
+                      href={`#${id}`}
+                      className="-ml-px flex items-center gap-2 border-l border-transparent py-1.5 pl-3 text-[0.875rem] text-zinc-500 transition hover:border-emerald-500 hover:text-zinc-200"
+                    >
+                      <span className="font-system-mono w-4 text-[0.75rem] text-zinc-600">
+                        {index < 6 ? index + 1 : "·"}
+                      </span>
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </nav>
+
+          <div className="min-w-0">
+            <ol className="space-y-14">
+              {/* 1 ------------------------------------------------------- */}
+              <Step
+                id="key"
+                n={1}
+                icon={KeyRound}
+                title="Get a workspace API key"
+                intro={
+                  <>
+                    On your dashboard, open a workspace and press{" "}
+                    <strong className="text-zinc-200">Generate API key</strong>. It is shown once, so
+                    paste it into <em>Your details</em> above before closing the panel.
+                  </>
+                }
+              >
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-emerald-500 px-5 text-[0.9375rem] font-medium text-black transition hover:bg-emerald-400"
+                  >
+                    <KeyRound aria-hidden="true" className="h-4 w-4" />
+                    Open the dashboard
+                  </Link>
+                </div>
+                <Note>
+                  Only a workspace <strong className="text-zinc-200">owner</strong> can generate a key
+                  — otherwise ask an owner. A key reaches one workspace and can read and write its
+                  prompts and runs. Keep it private, like a password.
+                </Note>
+              </Step>
+
+              {/* 2 ------------------------------------------------------- */}
+              <Step
+                id="mcp"
+                n={2}
+                icon={Plug}
+                title="Connect your AI agent"
+                intro={
+                  <>
+                    Nothing to install: your agent connects to <Code>{mcpUrl}</Code> with your key, and
+                    gets five tools to list, read, create and version prompts. Pick your agent:
+                  </>
+                }
+              >
+                <Segmented options={agentOptions} value={agent} onChange={setAgent} label="Your AI agent" />
+                <Block
+                  title={connect.title}
+                  hint={connect.where}
+                  code={connect.code}
+                  label={`${chosen.label} MCP setup`}
+                  prompt={connect.prompt}
+                  wrap
+                />
+                <p className="text-[0.95rem] leading-[1.65] text-zinc-400">{connect.then}</p>
+                <More summary="The five tools your agent gets">
+                  <dl className="space-y-2 text-[0.9rem]">
+                    {TOOLS.map(([name, description]) => (
+                      <div key={name} className="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+                        <dt className="font-system-mono text-[0.8rem] text-emerald-400 sm:w-36 sm:shrink-0 sm:pt-0.5">
+                          {name}
+                        </dt>
+                        <dd className="leading-[1.6] text-zinc-400">{description}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </More>
+              </Step>
+
+              {/* 3 ------------------------------------------------------- */}
+              <Step
+                id="check"
+                n={3}
+                icon={CircleCheck}
+                title="Check the connection"
+                intro={
+                  <>
+                    Restart {chosen.label}, then ask it: <Code>List my Prompt Ops prompts</Code>. It
+                    should answer with this workspace&apos;s prompts. An empty list still means it
+                    connected — the workspace just has no prompts yet.
+                  </>
+                }
+              />
+
+              {/* 4 ------------------------------------------------------- */}
+              <Step
+                id="install"
+                n={4}
+                icon={Download}
+                title="Install pops to record your agent's work"
+                intro={
+                  <>
+                    <Code>pops</Code> is one small file from this site. It records what your agent
+                    changes and the tokens it used. You need{" "}
+                    <a href="https://nodejs.org" className={linkClass}>
+                      Node.js 20+
+                    </a>
+                    .
+                  </>
+                }
+              >
+                <SubStep letter="a" title="Download it and add the pops command">
+                  <Block
+                    title={os.shell}
+                    hint={
+                      platform === "windows"
+                        ? "Saves pops in your user folder and adds a pops command to PowerShell."
+                        : "Saves pops in your home folder and adds a pops alias (use ~/.bashrc for bash)."
+                    }
+                    code={installCommands}
+                    label="install pops commands"
+                    prompt
+                    wrap
+                  />
+                </SubStep>
+                <SubStep letter="b" title="Sign in with your key">
+                  <Block
+                    title={os.shell}
+                    hint="Saved once in your home folder, so every project uses it."
+                    code={loginCommands}
+                    label="login commands"
+                    prompt
+                    wrap
+                  />
+                  <p className="text-[0.9rem] leading-[1.6] text-zinc-500">
+                    <Code>pops whoami</Code> should print <Code>app {site}</Code> and your workspace.
+                  </p>
+                </SubStep>
+              </Step>
+
+              {/* 5 ------------------------------------------------------- */}
+              <Step
+                id="run"
+                n={5}
+                icon={Bot}
+                title="Run your agent"
+                intro={
+                  chosen.cli ? (
+                    <>
+                      One command, run in the project you want changed. It uses the {chosen.label}{" "}
+                      account already signed in on your computer.
+                    </>
+                  ) : (
+                    <>
+                      {chosen.label} runs inside its editor, so <Code>pops</Code> can&apos;t start it.
+                      Record the run around it instead.
+                    </>
+                  )
+                }
+              >
+                <Segmented options={agentOptions} value={agent} onChange={setAgent} label="Your AI agent" />
+
+                {chosen.cli ? (
+                  <>
+                    <Block
+                      title={os.shell}
+                      hint={`Add --model ${chosen.modelExample} to pick a model.`}
+                      code={["cd path/to/your-project", `pops agent ${chosen.cli} "${ask}"`].join("\n")}
+                      label={`pops agent ${chosen.cli} command`}
+                      prompt
+                      wrap
+                    />
+
+                    {/* What the one command does, so its output reads as five
+                        familiar steps rather than a wall of text. */}
+                    <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                      {[
+                        ["Baseline", "copies your files first (first run only)"],
+                        ["Save prompt", "your request becomes a prompt version"],
+                        ["Run agent", `${chosen.label} edits this folder`],
+                        ["Record run", "the real diff → Agent runs"],
+                        ["Report tokens", "real counts → Token analytics"],
+                      ].map(([head, body], index) => (
+                        <li key={head} className="rounded-lg border border-zinc-800 bg-zinc-900/30 px-3 py-2.5">
+                          <p className="text-[0.85rem] font-medium text-zinc-200">
+                            <span className="font-system-mono mr-1.5 text-emerald-400">{index + 1}</span>
+                            {head}
+                          </p>
+                          <p className="mt-0.5 text-[0.8rem] leading-[1.45] text-zinc-500">{body}</p>
+                        </li>
+                      ))}
+                    </ol>
+
+                    <More summary={<>Rather watch {chosen.label} work? Record the run by hand</>}>
+                      {manualLoop}
+                    </More>
+                  </>
+                ) : (
+                  manualLoop
+                )}
+
+                <Note>
+                  The run appears under{" "}
+                  <Link href="/dashboard/runs" className={linkClass}>
+                    Agent runs
+                  </Link>{" "}
+                  with the full diff. Undo it with <Code>pops restore r12 --yes</Code> or the Restore
+                  button. Add <Code>.pops/</Code> to your project&apos;s <Code>.gitignore</Code>.
+                </Note>
+              </Step>
+
+              {/* 6 ------------------------------------------------------- */}
+              <Step
+                id="tokens"
+                n={6}
+                icon={ChartColumn}
+                title="Token usage"
+                last
+                intro={
+                  chosen.cli ? (
+                    <>
+                      Nothing to do — <Code>pops agent</Code> already sent the token counts{" "}
+                      {chosen.label} reported. Open{" "}
+                      <Link href="/dashboard/analytics" className={linkClass}>
+                        Token analytics
+                      </Link>{" "}
+                      to see them by day, provider and model.
+                    </>
+                  ) : (
+                    <>
+                      {chosen.label} doesn&apos;t give its token counts to outside tools, so its runs
+                      show in Agent runs but not in{" "}
+                      <Link href="/dashboard/analytics" className={linkClass}>
+                        Token analytics
+                      </Link>
+                      . Use Claude Code or Codex when you want tokens measured.
+                    </>
+                  )
+                }
+              >
+                <More summary="Report tokens from your own app instead">
+                  <p className="text-[0.9rem] leading-[1.6] text-zinc-400">
+                    Every model API response includes its token usage. Send it after each call:
+                  </p>
+                  <Block
+                    title={`${os.shell} — POST /api/usage`}
+                    hint="Swap in the real numbers and model. requestId must be unique per call."
+                    code={usageCommand}
+                    label="usage report command"
+                    wrap
+                  />
+                  <p className="text-[0.85rem] leading-[1.6] text-zinc-500">
+                    Get a <Code>promptVersionId</Code> from{" "}
+                    <Code>pops show &quot;prompt title&quot; --json</Code> (<Code>versions[0].id</Code>).
+                    The model name picks the provider: <Code>claude-…</Code> Anthropic,{" "}
+                    <Code>gpt-…</Code> OpenAI, <Code>gemini-…</Code> Google.
+                  </p>
+                </More>
+              </Step>
+            </ol>
+
+            {/* ---- Troubleshooting --------------------------------------- */}
+            <div id="help" className="mt-16 scroll-mt-24 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-5 sm:p-6">
+              <div className="flex items-center gap-2.5">
+                <LifeBuoy aria-hidden="true" className="h-[1.05rem] w-[1.05rem] text-zinc-500" />
+                <h2 className="text-[1.1rem] font-[650] text-white">Troubleshooting</h2>
               </div>
-              {/* Step 1 has no command of its own — the key comes from a button
-                  on the dashboard — so the column is simply empty there. */}
-              <div className="min-w-0">{step.block ?? null}</div>
-            </li>
-          ))}
-        </ol>
-
-        {/* The contributor's path. A disclosure because it is a different job:
-            running the server from source, with bun, against a local app. */}
-        <details className={disclosure}>
-          <summary className={disclosureSummary}>
-            <span aria-hidden="true" className="text-zinc-600">
-              ▸
-            </span>
-            Run it from a checkout instead
-          </summary>
-
-          <p className="mt-4 max-w-[710px] text-[0.95rem] leading-[1.65] text-zinc-400">
-            Only needed if you are working on Prompt Ops itself, or want the server running from
-            source. It is the same five tools either way.{" "}
-            {local ? (
-              <>
-                You are pointed at <Code>{target}</Code>, so the app has to be running locally:
-                that needs <Code>DATABASE_URL</Code> and <Code>AUTH_SECRET</Code> in{" "}
-                <Code>.env</Code>, and <Code>bun run dev</Code> left up in its own terminal.
-              </>
-            ) : (
-              <>
-                You are pointed at <Code>{target}</Code>, which already holds the database and
-                secrets — so there is nothing to start and no <Code>.env</Code> to fill in. The
-                checkout is only what your editor launches the server from.
-              </>
-            )}
-          </p>
-
-          <label className="mt-6 block max-w-md">
-            <span className={controlLabel}>Project folder</span>
-            <input
-              className={cn(field, "font-system-mono rounded-[5px] text-[0.875rem]")}
-              value={projectPath}
-              onChange={(event) => setProjectPath(event.target.value)}
-              placeholder={chosen.samplePath}
-              spellCheck={false}
-              aria-label="Absolute path to your Prompt_Ops checkout"
-            />
-          </label>
-
-          <div className="mt-6 grid gap-5 lg:grid-cols-2 lg:gap-6">
-            <Block
-              title={chosen.shell}
-              hint={
-                local
-                  ? "Same commands on both platforms — bun smooths over the shell differences."
-                  : "Run this inside your clone of the repo."
-              }
-              code={checkoutCommands}
-              label="checkout setup commands"
-              prompt
-            />
-            <Block
-              title="mcp.json (from source)"
-              hint={`launched with bun from ${path}`}
-              code={checkoutConfig}
-              label="MCP configuration from a checkout"
-            />
+              <dl className="mt-4 divide-y divide-zinc-800">
+                {TROUBLE.map(([problem, fix]) => (
+                  <div key={problem} className="grid gap-1 py-3 sm:grid-cols-[15rem_1fr] sm:gap-6">
+                    <dt className="font-system-mono text-[0.85rem] text-zinc-200">{problem}</dt>
+                    <dd className="text-[0.92rem] leading-[1.6] text-zinc-400">{fix}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 flex items-start gap-2 text-[0.88rem] leading-[1.6] text-zinc-500">
+                <Wrench aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <Code>pops help</Code> lists every command; add <Code>--json</Code> to any of them to
+                  see exactly what the server answered.
+                </span>
+              </p>
+            </div>
           </div>
-
-          <p className="mt-6 max-w-[710px] text-[0.95rem] leading-[1.65] text-zinc-400">
-            A checkout also gives you the <Code>pops</Code> CLI, which can mint the key for you
-            instead of the dashboard button. <Code>--save</Code> writes the key{" "}
-            <em>and</em> the URL to <Code>{chosen.configPath}</Code>, which is where both the
-            CLI and the MCP server look when no environment variable is set. It does not belong
-            in <Code>.env</Code>.
-          </p>
-
-          <div className="mt-5 max-w-2xl">
-            <Block title={chosen.shell} code={cliCommands} label="API key commands" prompt />
-          </div>
-        </details>
-
-        {/* Reference material rather than part of the three steps someone
-            follows the first time. */}
-        <details className={disclosure}>
-          <summary className={disclosureSummary}>
-            <span aria-hidden="true" className="text-zinc-600">
-              ▸
-            </span>
-            The five tools an agent gets
-          </summary>
-          <dl className="mt-4 space-y-2.5 text-[0.95rem]">
-            {TOOLS.map(([name, description]) => (
-              <div key={name} className="flex flex-col gap-1 sm:flex-row sm:gap-4">
-                <dt className="font-system-mono text-[0.8rem] text-emerald-400 sm:w-40 sm:shrink-0 sm:pt-1">
-                  {name}
-                </dt>
-                <dd className="leading-[1.65] text-zinc-400">{description}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-4 max-w-[710px] text-[0.85rem] leading-[1.6] text-zinc-500">
-            Running a prompt against a model and anything administrative are deliberately
-            absent: a workspace key acts as an editor, and the calling agent already has its
-            own model.
-          </p>
-        </details>
+        </div>
       </div>
     </section>
   );

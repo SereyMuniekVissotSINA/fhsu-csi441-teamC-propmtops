@@ -1,22 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 
 import { Block, Code } from "@/components/terminal-block";
-import { action, field, pillMuted, pillOk, primary } from "@/lib/ui";
-import { cn } from "@/lib/utils";
+import { action, pillMuted, pillOk, primary } from "@/lib/ui";
 
 import { completeSetupAction, restartSetupAction, type SetupFormState } from "./actions";
 
-// The first-run walkthrough: how to drive this app locally, end to end.
+// The first-run walkthrough: from a new account to a first recorded agent run,
+// using the deployed app. Nothing here involves the repository — the agent
+// connects to the hosted MCP endpoint and `pops` is downloaded from this site;
+// the command-by-command detail lives on "How to connect", linked per step.
 //
-// Written against the surfaces as they actually behave, not as a generic
-// getting-started page. Three things shape it:
+// Two things shape it:
 //
-//   - Every command is personalised. The workspace slug and the project path
-//     are substituted in, because a guide you have to hand-edit before pasting
-//     is a guide people paste wrong.
 //   - Each step reports whether it is already done, from real counts. A static
 //     checklist cannot tell you that your key exists but you never pushed a
 //     run, which is the state most half-finished setups are actually in.
@@ -53,16 +51,8 @@ export function SetupWalkthrough({
     restartSetupAction,
     {},
   );
-  const [projectPath, setProjectPath] = useState("");
-
-  const repo = projectPath.trim() || "/path/to/Prompt_Ops";
   const slug = progress.workspaceSlug;
-
-  // `bun run pops` is a package.json script, so it only resolves inside the
-  // repo. Everywhere else the CLI has to be named by its entry file — which
-  // works from any directory, because bun reads the `@/` alias from the entry
-  // file's own tsconfig rather than from the working directory.
-  const pops = `bun "${repo}/src/cli/index.ts"`;
+  const guide = "text-emerald-400 hover:underline";
 
   const steps: Array<{
     heading: string;
@@ -71,36 +61,13 @@ export function SetupWalkthrough({
     block?: React.ReactNode;
   }> = [
     {
-      heading: "Run the app locally",
-      // You are reading this page, so the server is up and the database is
-      // migrated. Nothing else to check.
-      done: true,
-      body: (
-        <>
-          Leave this running in its own terminal — the CLI and the MCP server are both clients
-          of it, not second routes into the database. It needs <Code>DATABASE_URL</Code> and{" "}
-          <Code>AUTH_SECRET</Code> in <Code>.env</Code> first.
-        </>
-      ),
-      block: (
-        <Block
-          title="Terminal — in the Prompt_Ops folder"
-          hint="You are seeing this page, so these have already worked."
-          code={["bun install", "bunx --bun prisma migrate deploy", "bun run dev"].join("\n")}
-          label="local setup commands"
-          prompt
-        />
-      ),
-    },
-    {
       heading: "Your workspace",
       done: true,
       body: (
         <>
           Registering created <strong className="text-zinc-200">{progress.workspaceName}</strong>{" "}
           for you and made you its owner, so there is nothing to do here. Its slug is{" "}
-          <Code>{slug}</Code> — that is what the commands below pass to{" "}
-          <Code>--workspace</Code>. For another one, use{" "}
+          <Code>{slug}</Code>. For another one, use{" "}
           <strong className="text-zinc-200">New team workspace</strong> on the{" "}
           <Link className="text-emerald-400 hover:underline" href="/dashboard">
             dashboard
@@ -110,43 +77,43 @@ export function SetupWalkthrough({
       ),
     },
     {
-      heading: "Create a workspace API key",
+      heading: "Get a workspace API key",
       done: progress.hasKey,
       body: (
         <>
-          The key is how the CLI and your editor reach this app. It is shown once and only its
-          hash is stored, so a lost key is replaced rather than recovered.{" "}
-          <Code>--save</Code> writes it to{" "}
-          <Code>~/.config/promptops/config.json</Code>, which lives in your home directory — log
-          in once and every project on this machine can use it.{" "}
+          The key is how your AI agent and the <Code>pops</Code> command reach this app. It is
+          shown once and only its hash is stored, so a lost key is replaced rather than
+          recovered.{" "}
           {progress.isOwner ? (
             <>
-              You can also use <strong className="text-zinc-200">Generate API key</strong> on the{" "}
-              <Link
-                className="text-emerald-400 hover:underline"
-                href={`/dashboard/team?workspace=${slug}`}
-              >
+              Use <strong className="text-zinc-200">Generate API key</strong> on the{" "}
+              <Link className={guide} href={`/dashboard/team?workspace=${slug}`}>
                 Team page
+              </Link>{" "}
+              or the{" "}
+              <Link className={guide} href="/dashboard">
+                dashboard
               </Link>
               .
             </>
           ) : (
-            <>Minting a key needs the owner role, so ask an owner of this workspace for one.</>
+            <>Generating a key needs the owner role, so ask an owner of this workspace for one.</>
           )}
         </>
       ),
-      block: (
-        <Block
-          title="Terminal"
-          hint="Pass --workspace whenever you own more than one workspace."
-          code={[
-            "bun run pops auth login --email you@example.com",
-            `bun run pops keys create --name "my laptop" --workspace ${slug} --save`,
-            "bun run pops whoami",
-          ].join("\n")}
-          label="API key commands"
-          prompt
-        />
+    },
+    {
+      heading: "Connect your AI agent",
+      done: null,
+      body: (
+        <>
+          Claude Code and Codex connect with one command; VS Code Copilot and Cursor with one small
+          settings file. Nothing to install — your agent connects to this site with your key.{" "}
+          <Link className={guide} href="/dashboard/connect#mcp">
+            How to connect
+          </Link>{" "}
+          fills in the exact command for your agent and computer.
+        </>
       ),
     },
     {
@@ -154,10 +121,14 @@ export function SetupWalkthrough({
       done: progress.prompts > 0,
       body: (
         <>
-          Use <Code>{"{{double_braces}}"}</Code> for the parts that change — those become the
-          prompt&apos;s variables. Saving an edit <strong className="text-zinc-200">appends
-          a version</strong> rather than overwriting one, which is what makes the history and
-          compare views possible.{" "}
+          Use the form on the{" "}
+          <Link className={guide} href="/dashboard">
+            dashboard
+          </Link>
+          , or ask your connected agent to <em>save this as a Prompt Ops prompt</em>. Use{" "}
+          <Code>{"{{double_braces}}"}</Code> for the parts that change. Saving an edit{" "}
+          <strong className="text-zinc-200">appends a version</strong> rather than overwriting
+          one, which is what makes the history and compare views possible.{" "}
           {progress.prompts > 0 ? (
             <>
               This workspace has {progress.prompts} prompt{progress.prompts === 1 ? "" : "s"}.
@@ -165,86 +136,36 @@ export function SetupWalkthrough({
           ) : null}
         </>
       ),
-      block: (
-        <Block
-          title="Terminal — or use the dashboard form"
-          code={[
-            `bun run pops new --title "Code review" --body "Review {{file}} for {{concern}}"`,
-            "bun run pops prompts",
-            `bun run pops edit "Code review" --body "..." --note "tightened the tone"`,
-            `bun run pops history "Code review" v1..v2`,
-          ].join("\n")}
-          label="prompt commands"
-          prompt
-        />
-      ),
     },
     {
-      heading: "Point the CLI at this app from another project",
+      heading: "Install pops",
       done: null,
       body: (
         <>
-          This is the part worth testing deliberately. Agent runs record what changed in{" "}
-          <em>another</em> folder, so the CLI has to work outside this repo. Fill in your
-          Prompt_Ops path above and the commands below become pasteable. Add the first line to{" "}
-          <Code>~/.zshrc</Code> and <Code>pops</Code> works anywhere.
+          <Code>pops</Code> is one small file downloaded from this site; it records what your
+          agent changes and the tokens it used. It needs Node.js 20+.{" "}
+          <Link className={guide} href="/dashboard/connect#install">
+            How to connect
+          </Link>{" "}
+          has the download and sign-in commands for Windows and macOS.
         </>
-      ),
-      block: (
-        <Block
-          title="Terminal — in any other project folder"
-          hint={`The alias points at ${repo}; the config it reads lives in your home directory.`}
-          code={[`alias pops='${pops}'`, "cd /path/to/your-other-project", "pops whoami"].join(
-            "\n",
-          )}
-          label="CLI alias commands"
-          prompt
-        />
       ),
     },
     {
-      heading: "Record a snapshot",
-      done: progress.snapshots > 0,
-      body: (
-        <>
-          A snapshot baselines the files in a project folder, so a later push can diff against
-          it. It writes <Code>.pops/</Code> into <em>that</em> folder — add it to the
-          project&apos;s <Code>.gitignore</Code>. Build output and{" "}
-          <Code>node_modules</Code> are never tracked, so editing only those gives an empty
-          diff on purpose.{" "}
-          {progress.snapshots > 0 ? (
-            <>
-              This workspace has {progress.snapshots} snapshot
-              {progress.snapshots === 1 ? "" : "s"}.
-            </>
-          ) : null}
-        </>
-      ),
-      block: (
-        <Block
-          title="Terminal — in the project you want to track"
-          code={[
-            `pops snapshot my-test --workspace ${slug}`,
-            "# ... let an agent edit files, or edit them yourself ...",
-            "pops status --diff",
-          ].join("\n")}
-          label="snapshot commands"
-          prompt
-        />
-      ),
-    },
-    {
-      heading: "Push the run",
+      heading: "Record your first agent run",
       done: progress.runs > 0,
       body: (
         <>
-          The diff comes from the filesystem, not from the agent&apos;s account of what it did —
-          which is what makes a run worth restoring from. It reaches no model, so it needs no AI
-          configuration at all. Afterwards it appears on{" "}
-          <Link className="text-emerald-400 hover:underline" href="/dashboard/runs">
+          In the project you want changed, one command runs Claude Code or Codex, records the
+          real file changes on{" "}
+          <Link className={guide} href="/dashboard/runs">
             Agent runs
           </Link>{" "}
-          with the same diff you saw in the terminal.{" "}
+          and its token usage on{" "}
+          <Link className={guide} href="/dashboard/analytics">
+            Token analytics
+          </Link>
+          . A run can be undone with <Code>pops restore</Code>.{" "}
           {progress.runs > 0 ? (
             <>
               This workspace has {progress.runs} run{progress.runs === 1 ? "" : "s"}.
@@ -254,30 +175,12 @@ export function SetupWalkthrough({
       ),
       block: (
         <Block
-          title="Terminal"
-          hint="A run stores the pre-run contents, so restore can put them back."
-          code={[
-            `pops push --prompt "what you asked the agent for"`,
-            "pops restore <run-id> --yes",
-            `pops snapshot delete my-test`,
-          ].join("\n")}
-          label="push and restore commands"
+          title="Terminal — in your project"
+          hint="Swap claude for codex to use Codex. Copilot and Cursor: see How to connect, step 5."
+          code={["cd path/to/your-project", 'pops agent claude "Add an ingredients section"'].join("\n")}
+          label="pops agent commands"
           prompt
         />
-      ),
-    },
-    {
-      heading: "Connect your editor",
-      done: null,
-      body: (
-        <>
-          The MCP server lets an editor agent list, read, create and append prompts without
-          leaving your editor.{" "}
-          <Link className="text-emerald-400 hover:underline" href="/dashboard/connect">
-            How to connect
-          </Link>{" "}
-          builds the config for you from your path and key, correctly escaped for your platform.
-        </>
       ),
     },
   ];
@@ -293,29 +196,14 @@ export function SetupWalkthrough({
             Set up Prompt Ops
           </h1>
           <p className="mt-4 max-w-[710px] text-[1.05rem] leading-[1.7] text-zinc-400">
-            Everything needed to drive this app from a terminal and an editor, in order. Steps
-            tick themselves off as you do them — reload after running a command.
+            From a new account to your AI agent&apos;s first recorded run, in order. Steps tick
+            themselves off as you do them — reload after finishing one.
           </p>
         </div>
         <p className="text-sm text-zinc-500">
           {complete} of {detectable.length} checkable steps done
         </p>
       </div>
-
-      {/* One control, above every block it rewrites. */}
-      <label className="mt-8 block max-w-xl">
-        <span className="mb-2 block text-[0.75rem] tracking-[0.09em] text-zinc-500 uppercase">
-          Your Prompt_Ops folder
-        </span>
-        <input
-          className={cn(field, "font-system-mono rounded-[5px] text-[0.875rem]")}
-          value={projectPath}
-          onChange={(event) => setProjectPath(event.target.value)}
-          placeholder="/Users/you/Prompt_Ops"
-          spellCheck={false}
-          aria-label="Absolute path to your Prompt_Ops folder"
-        />
-      </label>
 
       <ol className="mt-10 space-y-10">
         {steps.map((step, index) => (
